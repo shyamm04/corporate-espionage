@@ -23,7 +23,7 @@ def analyze_event(event: FileEventIn, db: Session = Depends(get_db)):
     db.commit()
 
     # Run DLP detection
-    alert_data = analyze_file_event(event.model_dump())
+    alert_data = analyze_file_event(event.model_dump(), db)
 
     if alert_data is None:
         return {"status": "clean", "message": "No threat detected"}

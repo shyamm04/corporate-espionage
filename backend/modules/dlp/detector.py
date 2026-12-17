@@ -2,30 +2,25 @@ from datetime import datetime, timezone
 from modules.dlp.classifier import classify_file, get_classification_level
 
 # Thresholds
-BULK_DOWNLOAD_THRESHOLD = 50       # files in one event
-HIGH_RISK_CLASSIFICATION = 2       # confidential and above
+BULK_DOWNLOAD_THRESHOLD = 50
+HIGH_RISK_CLASSIFICATION = 2
 EXTERNAL_DESTINATIONS = ["usb", "external", "personal_email", "dropbox", "gdrive"]
 
-# Simulated employee permissions (in real system → from DB)
-EMPLOYEE_PERMISSIONS = {
-    "EMP101": "restricted",
-    "EMP102": "confidential",
-    "EMP103": "internal",
-    "EMP104": "internal",   # has no rights to confidential
-}
-
-def check_permission(employee_id: str, classification: str) -> bool:
-    allowed = EMPLOYEE_PERMISSIONS.get(employee_id, "public")
+def check_permission(employee_id: str, classification: str, db) -> bool:
+    """Reads employee's dlp_permission from the database."""
+    from models import Employee
+    emp = db.query(Employee).filter(Employee.employee_id == employee_id).first()
+    allowed = emp.dlp_permission if emp else "public"
     return get_classification_level(allowed) >= get_classification_level(classification)
 
-def analyze_file_event(event: dict) -> dict | None:
+def analyze_file_event(event: dict, db) -> dict | None:
     """
     Analyze a file event and return an alert dict if suspicious, else None.
     event keys: employee_id, file_name, action, destination, file_count
     """
     classification = classify_file(event["file_name"])
     is_sensitive = get_classification_level(classification) >= HIGH_RISK_CLASSIFICATION
-    has_permission = check_permission(event["employee_id"], classification)
+    has_permission = check_permission(event["employee_id"], classification, db)
     is_bulk = event.get("file_count", 1) >= BULK_DOWNLOAD_THRESHOLD
     dest = (event.get("destination") or "").lower()
     is_external = any(d in dest for d in EXTERNAL_DESTINATIONS)
