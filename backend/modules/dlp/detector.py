@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from modules.dlp.classifier import classify_file, get_classification_level
 
 # Thresholds
@@ -43,13 +43,14 @@ def analyze_file_event(event: dict) -> dict | None:
 
     if is_bulk and is_sensitive:
         triggered = True
-        event_type = "bulk_download"
+        if event_type == "normal_access":
+            event_type = "bulk_download"
         risk_score += 35
         severity = "high"
 
     if is_external and is_sensitive:
         triggered = True
-        event_type = "external_transfer"
+        event_type = "external_transfer"   # external always takes highest priority
         risk_score += 25
         severity = "critical"
 
@@ -64,7 +65,7 @@ def analyze_file_event(event: dict) -> dict | None:
         "event_type": event_type,
         "severity": severity,
         "risk_score": risk_score,
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
         "status": "open",
         "details": {
             "file_name": event["file_name"],
