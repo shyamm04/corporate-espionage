@@ -102,3 +102,75 @@ def get_alerts_by_employee(employee_id: str, db: Session = Depends(get_db)):
         }
         for a in alerts
     ]
+
+
+@router.get("/summary")
+def get_dlp_summary(db: Session = Depends(get_db)):
+    """Returns alert counts by severity — used by the dashboard header stats."""
+    from sqlalchemy import func as sqlfunc
+    from models import SeverityEnum as SE
+
+    alerts = db.query(SecurityAlert).filter(SecurityAlert.module == "dlp").all()
+    total = len(alerts)
+    by_severity = {"critical": 0, "high": 0, "medium": 0, "low": 0}
+    for a in alerts:
+        if a.severity:
+            by_severity[a.severity.value] = by_severity.get(a.severity.value, 0) + 1
+
+    return {
+        "total_alerts": total,
+        "by_severity": by_severity,
+        "open": sum(1 for a in alerts if a.status and a.status.value == "open"),
+        "under_investigation": sum(1 for a in alerts if a.status and a.status.value == "under_investigation"),
+        "resolved": sum(1 for a in alerts if a.status and a.status.value == "resolved"),
+    }
+
+
+@router.get("/explain/{alert_id}")
+def explain_alert(alert_id: int, db: Session = Depends(get_db)):
+    """Explains in plain English why a DLP alert was triggered — Explainable AI feature."""
+    alert = db.query(SecurityAlert).filter(
+        SecurityAlert.id == alert_id,
+        SecurityAlert.module == "dlp"
+    ).first()
+
+    if not alert:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail="Alert not found")
+
+    d = alert.details or {}
+    reasons = []
+    recommendations = []
+
+    if d.get("permission_check") == "failed":
+        reasons.append(
+            f"{alert.employee_id} accessed '{d.get('file_name')}' which is classified as "
+            f"'{d.get('classification')}' but their role does not permit this access level."
+        )
+        recommendations.append("Revoke file access and review employee permissions immediately.")
+
+    if d.get("file_count", 1) >= 50:
+        reasons.append(
+            f"{alert.employee_id} downloaded {d.get('file_count')} files in a single session. "
+            f"Normal behaviour is under 50 files. This volume is abnormal."
+        )
+        recommendations.append("Suspend download privileges and request manager approval.")
+
+    dest = d.get("destination") or ""
+    if dest:
+        reasons.append(
+            f"The file was transferred to an external destination: '{dest}'. "
+            f"Confidential files must not leave the corporate network."
+        )
+        recommendations.append("Block the transfer, quarantine the file, and escalate to security team.")
+
+    return {
+        "alert_id": alert_id,
+        "employee_id": alert.employee_id,
+        "severity": alert.severity.value if alert.severity else None,
+        "risk_score": alert.risk_score,
+        "why_flagged": reasons,
+        "recommendations": recommendations,
+        "file": d.get("file_name"),
+        "classification": d.get("classification"),
+    }
