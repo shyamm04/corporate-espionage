@@ -1,0 +1,6 @@
+employee_id,file_name,action,destination,file_count
+EMP104,Confidential_Sales_Q4.xlsx,download,personal_email,200
+EMP103,Internal_Draft_Report.docx,access,,1
+EMP102,Restricted_Client_Contracts.pdf,download,usb,50
+EMP101,Public_Newsletter.pdf,access,,1
+EMP105,Payroll_2025_Confidential.xlsx,download,,10

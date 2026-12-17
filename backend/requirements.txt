@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+sqlalchemy
+psycopg2-binary --only-binary=:all:
+python-dotenv
+pandas
+numpy
+scikit-learn
+pydantic
+python-multipart
