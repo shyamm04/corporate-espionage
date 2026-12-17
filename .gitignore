@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.env
+*.log
+.DS_Store
+*.joblib
+*.pkl
+backend/modules/ueba/ml_models/
+backend/modules/ueba/artifacts/isolation_forest.joblib
+frontend/ueba/index_ueba_only_backup.html

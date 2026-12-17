@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SentinelX — DLP + UEBA Unified Dashboard</title>
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0d1117; --surface: #161b22; --surface2: #1f2937;
+      --border: #30363d; --text: #c9d1d9; --text-muted: #6e7681;
+      --accent: #58a6ff; --dlp: #a371f7;
+      --high: #f85149; --medium: #e3b341; --low: #3fb950; --critical: #ff7b72;
+      --high-bg: rgba(248,81,73,.15); --medium-bg: rgba(227,179,65,.15);
+      --low-bg: rgba(63,185,80,.15); --dlp-bg: rgba(163,113,247,.15);
+    }
+    body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 1rem 2rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+    header h1 { font-size: 1.25rem; font-weight: 600; color: var(--accent); letter-spacing: .05em; }
+    header h1 span { color: var(--text-muted); font-weight: 400; }
+    .header-status { display: flex; align-items: center; gap: .5rem; font-size: .8rem; color: var(--text-muted); }
+    .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--low); animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1}50%{opacity:.4} }
+    .dlp-badge { background: var(--dlp-bg); border: 1px solid var(--dlp); color: var(--dlp); padding: .2rem .6rem; border-radius: 999px; font-size: .72rem; font-weight: 600; }
+
+    main { max-width: 1500px; margin: 0 auto; padding: 1.5rem 2rem; }
+    section { margin-bottom: 2rem; }
+    h2 { font-size: .85rem; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); margin-bottom: 1rem; }
+
+    /* DLP unavailable banner */
+    #dlpBanner { background: rgba(227,179,65,.12); border: 1px solid var(--medium); border-radius: 6px; padding: .6rem 1rem; font-size: .85rem; color: var(--medium); margin-bottom: 1rem; display: none; }
+
+    /* KPI strip */
+    .kpi-strip { display: grid; grid-template-columns: repeat(4,1fr) 1px repeat(4,1fr); gap: .75rem; align-items: stretch; }
+    .kpi-divider { background: var(--border); }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; }
+    .kpi-card.dlp-card { border-color: rgba(163,113,247,.4); }
+    .kpi-label { font-size: .72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; }
+    .kpi-label .src { font-size: .65rem; padding: .1rem .35rem; border-radius: 999px; margin-left: .3rem; }
+    .kpi-label .src.ueba { background: rgba(88,166,255,.15); color: var(--accent); }
+    .kpi-label .src.dlp { background: var(--dlp-bg); color: var(--dlp); }
+    .kpi-value { font-size: 2rem; font-weight: 700; color: var(--text); line-height: 1.1; margin-top: .2rem; }
+    .kpi-card.high .kpi-value { color: var(--high); }
+    .kpi-card.medium .kpi-value { color: var(--medium); }
+    .kpi-card.dlp-card .kpi-value { color: var(--dlp); }
+
+    /* Tab nav */
+    .tab-nav { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); margin-bottom: 1.25rem; }
+    .tab-btn { background: none; border: none; color: var(--text-muted); padding: .6rem 1rem; font-size: .875rem; cursor: pointer; border-bottom: 2px solid transparent; transition: color .15s; }
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .tab-btn:hover:not(.active) { color: var(--text); }
+    .tab-btn .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-left: .4rem; vertical-align: middle; }
+
+    /* Tables */
+    .table-controls { display: flex; gap: .6rem; margin-bottom: .75rem; align-items: center; flex-wrap: wrap; }
+    .table-controls input, .table-controls select { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: .4rem .75rem; font-size: .85rem; outline: none; }
+    .table-controls input:focus, .table-controls select:focus { border-color: var(--accent); }
+    table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+    thead th { text-align: left; padding: .5rem .75rem; font-size: .72rem; text-transform: uppercase; color: var(--text-muted); border-bottom: 1px solid var(--border); cursor: pointer; user-select: none; }
+    thead th:hover { color: var(--accent); }
+    tbody tr { border-bottom: 1px solid var(--border); cursor: pointer; transition: background .1s; }
+    tbody tr:hover { background: var(--surface2); }
+    td { padding: .6rem .75rem; }
+    .badge { display: inline-block; padding: .15rem .55rem; border-radius: 999px; font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+    .badge.high,.badge.critical { background: var(--high-bg); color: var(--high); border: 1px solid var(--high); }
+    .badge.medium { background: var(--medium-bg); color: var(--medium); border: 1px solid var(--medium); }
+    .badge.low { background: var(--low-bg); color: var(--low); border: 1px solid var(--low); }
+    .badge.dlp { background: var(--dlp-bg); color: var(--dlp); border: 1px solid var(--dlp); }
+    .score-bar { display: flex; align-items: center; gap: .5rem; }
+    .score-bar-bg { width: 70px; height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; }
+    .score-bar-fill { height: 100%; border-radius: 3px; }
+
+    /* Drawer */
+    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 100; display: none; }
+    .overlay.open { display: block; }
+    .drawer { position: fixed; right: 0; top: 0; bottom: 0; width: min(720px,96vw); background: var(--surface); border-left: 1px solid var(--border); z-index: 101; overflow-y: auto; transform: translateX(100%); transition: transform .25s ease; }
+    .drawer.open { transform: translateX(0); }
+    .drawer-header { padding: 1.1rem 1.5rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: var(--surface); z-index: 1; }
+    .drawer-header h2 { font-size: 1rem; font-weight: 600; margin: 0; }
+    .drawer-close { background: none; border: none; color: var(--text-muted); font-size: 1.4rem; cursor: pointer; padding: .2rem .5rem; border-radius: 4px; }
+    .drawer-close:hover { background: var(--surface2); }
+    .drawer-body { padding: 1.25rem 1.5rem; }
+
+    /* Risk gauge */
+    .risk-gauge-row { display: flex; align-items: center; gap: 2rem; margin-bottom: 1.5rem; }
+    .gauge-wrap { width: 180px; flex-shrink: 0; }
+    .risk-score-big { font-size: 3rem; font-weight: 800; line-height: 1; }
+    .risk-score-big.high,.risk-score-big.critical { color: var(--high); }
+    .risk-score-big.medium { color: var(--medium); }
+    .risk-score-big.low { color: var(--low); }
+    .risk-label { font-size: .85rem; color: var(--text-muted); margin-top: .2rem; }
+    .rec-banner { border-radius: 6px; padding: .65rem 1rem; font-size: .85rem; font-weight: 500; display: flex; align-items: center; gap: .5rem; margin-top: .6rem; }
+    .rec-banner.high,.rec-banner.critical { background: var(--high-bg); border: 1px solid var(--high); color: var(--high); }
+    .rec-banner.medium { background: var(--medium-bg); border: 1px solid var(--medium); color: var(--medium); }
+    .rec-banner.low { background: var(--low-bg); border: 1px solid var(--low); color: var(--low); }
+
+    /* Components */
+    .components-list { list-style: none; display: flex; flex-direction: column; gap: .5rem; margin-bottom: 1.5rem; }
+    .component-item { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: .7rem 1rem; }
+    .component-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: .35rem; }
+    .component-name { font-size: .875rem; font-weight: 500; }
+    .component-score { font-size: .8rem; color: var(--text-muted); }
+    .component-bar-bg { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+    .component-bar-fill { height: 100%; border-radius: 2px; background: var(--accent); }
+    .component-evidence { font-size: .75rem; color: var(--text-muted); margin-top: .35rem; }
+    .component-detected { font-size: .7rem; font-weight: 600; }
+    .component-detected.yes { color: var(--high); }
+    .component-detected.no { color: var(--low); }
+
+    /* Timeline */
+    .timeline { display: flex; flex-direction: column; gap: .5rem; }
+    .timeline-item { display: flex; gap: .75rem; align-items: flex-start; }
+    .timeline-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; margin-top: 4px; }
+    .timeline-dot.dlp { background: var(--dlp); }
+    .timeline-dot.network_ids { background: var(--accent); }
+    .timeline-dot.email_threat { background: var(--medium); }
+    .timeline-dot.ueba { background: var(--high); }
+    .timeline-content { font-size: .8rem; }
+    .timeline-module { font-weight: 600; text-transform: uppercase; font-size: .7rem; letter-spacing: .05em; }
+    .timeline-event { color: var(--text-muted); }
+    .timeline-time { color: var(--text-muted); font-size: .7rem; }
+
+    /* DLP explain panel */
+    .explain-panel { background: var(--surface2); border: 1px solid var(--dlp); border-radius: 8px; padding: 1rem; margin-top: 1rem; }
+    .explain-panel h4 { color: var(--dlp); font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; margin-bottom: .6rem; }
+    .reason-item { background: var(--high-bg); border-left: 3px solid var(--high); padding: .5rem .75rem; border-radius: 0 4px 4px 0; margin-bottom: .4rem; font-size: .8rem; }
+    .rec-item { background: var(--medium-bg); border-left: 3px solid var(--medium); padding: .5rem .75rem; border-radius: 0 4px 4px 0; margin-bottom: .4rem; font-size: .8rem; }
+    .explain-link { color: var(--dlp); font-size: .8rem; text-decoration: none; }
+    .explain-link:hover { text-decoration: underline; }
+
+    /* Submit panel */
+    .submit-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem 1.5rem; }
+    .submit-panel h3 { font-size: .9rem; font-weight: 600; color: var(--dlp); margin-bottom: 1rem; }
+    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px,1fr)); gap: .75rem; margin-bottom: .75rem; }
+    .form-group { display: flex; flex-direction: column; gap: .3rem; }
+    .form-label { font-size: .75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
+    .form-input { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: .5rem .75rem; font-size: .875rem; outline: none; }
+    .form-input:focus { border-color: var(--dlp); }
+    .submit-btn { background: var(--dlp); color: #fff; border: none; border-radius: 6px; padding: .6rem 1.4rem; font-size: .875rem; font-weight: 600; cursor: pointer; transition: opacity .15s; }
+    .submit-btn:hover:not(:disabled) { opacity: .85; }
+    .submit-btn:disabled { opacity: .5; cursor: not-allowed; }
+    .submit-result { margin-top: .75rem; padding: .6rem 1rem; border-radius: 6px; font-size: .85rem; display: none; }
+    .submit-result.ok { background: var(--low-bg); border: 1px solid var(--low); color: var(--low); }
+    .submit-result.err { background: var(--high-bg); border: 1px solid var(--high); color: var(--high); }
+
+    /* Demo actions */
+    .demo-actions { display: flex; align-items: center; gap: .5rem; margin-bottom: 1.25rem; flex-wrap: wrap; }
+    .demo-btn { background: linear-gradient(135deg,#f85149,#c94040); color: #fff; border: none; border-radius: 6px; padding: .6rem 1.2rem; font-size: .875rem; font-weight: 600; cursor: pointer; transition: opacity .15s,transform .1s; }
+    .demo-btn:hover:not(:disabled) { opacity: .9; transform: translateY(-1px); }
+    .demo-btn:disabled { opacity: .5; cursor: not-allowed; }
+    .reset-btn { background: var(--surface2); color: var(--text-muted); border: 1px solid var(--border); border-radius: 6px; padding: .6rem 1rem; font-size: .875rem; cursor: pointer; }
+    .reset-btn:hover:not(:disabled) { background: var(--border); }
+    .reset-btn:disabled { opacity: .5; cursor: not-allowed; }
+    .demo-status { font-size: .8rem; color: var(--text-muted); }
+
+    /* Loading / error */
+    .loading { text-align: center; color: var(--text-muted); padding: 2.5rem; font-size: .9rem; }
+    .error-msg { background: var(--high-bg); border: 1px solid var(--high); color: var(--high); border-radius: 6px; padding: .65rem 1rem; font-size: .85rem; margin-bottom: .75rem; }
+    .empty-msg { text-align: center; color: var(--text-muted); padding: 1.5rem; font-size: .875rem; }
+
+    footer { border-top: 1px solid var(--border); padding: 1rem 2rem; text-align: center; font-size: .75rem; color: var(--text-muted); }
+    footer strong { color: var(--medium); }
+
+    @media (max-width: 1100px) { .kpi-strip { grid-template-columns: repeat(4,1fr); } .kpi-divider { display: none; } }
+    @media (max-width: 700px) { .kpi-strip { grid-template-columns: 1fr 1fr; } main { padding: 1rem; } }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>SentinelX <span>/ DLP + UEBA Unified Dashboard</span></h1>
+  <div style="display:flex;align-items:center;gap:.75rem">
+    <span class="dlp-badge">DLP</span>
+    <div class="header-status">
+      <div class="pulse" id="statusDot"></div>
+      <span id="statusText">Connecting…</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="dlpBanner">⚠ DLP module is currently unavailable. UEBA data continues to update.</div>
+  <div id="errorBanner" class="error-msg" style="display:none"></div>
+
+  <!-- KPI Strip -->
+  <section>
+    <h2>Overview — UEBA <span style="color:var(--dlp);margin-left:.5rem">+ DLP</span></h2>
+    <div class="kpi-strip">
+      <!-- UEBA KPIs -->
+      <div class="kpi-card"><div class="kpi-label">Employees Monitored <span class="src ueba">UEBA</span></div><div class="kpi-value" id="kpiEmployees">—</div></div>
+      <div class="kpi-card high"><div class="kpi-label">High-Risk Alerts <span class="src ueba">UEBA</span></div><div class="kpi-value" id="kpiHigh">—</div></div>
+      <div class="kpi-card medium"><div class="kpi-label">Unusual Activities <span class="src ueba">UEBA</span></div><div class="kpi-value" id="kpiUnusual">—</div></div>
+      <div class="kpi-card"><div class="kpi-label">Pending Investigations <span class="src ueba">UEBA</span></div><div class="kpi-value" id="kpiPending">—</div></div>
+      <div class="kpi-divider"></div>
+      <!-- DLP KPIs -->
+      <div class="kpi-card dlp-card"><div class="kpi-label">DLP Total Alerts <span class="src dlp">DLP</span></div><div class="kpi-value" id="dlpTotal">—</div></div>
+      <div class="kpi-card dlp-card high"><div class="kpi-label">DLP Critical/High <span class="src dlp">DLP</span></div><div class="kpi-value" id="dlpHigh">—</div></div>
+      <div class="kpi-card dlp-card"><div class="kpi-label">DLP Open Cases <span class="src dlp">DLP</span></div><div class="kpi-value" id="dlpOpen">—</div></div>
+      <div class="kpi-card dlp-card medium"><div class="kpi-label">DLP Investigating <span class="src dlp">DLP</span></div><div class="kpi-value" id="dlpInvestigating">—</div></div>
+    </div>
+  </section>
+
+  <!-- Tabs -->
+  <div class="tab-nav">
+    <button class="tab-btn active" onclick="showTab('employees')">Employee Risk Table <span class="dot" style="background:var(--high)"></span></button>
+    <button class="tab-btn" onclick="showTab('dlp')">DLP Alerts <span class="dot" style="background:var(--dlp)"></span></button>
+    <button class="tab-btn" onclick="showTab('submit')">Submit File Event <span class="dot" style="background:var(--accent)"></span></button>
+  </div>
+
+  <!-- Tab: Employee risk table -->
+  <section id="tab-employees">
+    <div class="table-controls">
+      <input type="text" id="searchInput" placeholder="Search employee ID…" oninput="filterEmployees()" />
+      <select id="levelFilter" onchange="filterEmployees()">
+        <option value="">All levels</option>
+        <option value="high">High</option>
+        <option value="medium">Medium</option>
+        <option value="low">Low</option>
+      </select>
+      <span style="margin-left:auto;font-size:.8rem;color:var(--text-muted)" id="tableCount"></span>
+    </div>
+    <div id="tableWrap"><div class="loading">Loading employees…</div></div>
+  </section>
+
+  <!-- Tab: DLP alerts -->
+  <section id="tab-dlp" style="display:none">
+    <div class="table-controls">
+      <input type="text" id="dlpSearch" placeholder="Search employee…" oninput="filterDlp()" />
+      <select id="dlpSevFilter" onchange="filterDlp()">
+        <option value="">All severities</option>
+        <option value="critical">Critical</option>
+        <option value="high">High</option>
+        <option value="medium">Medium</option>
+        <option value="low">Low</option>
+      </select>
+      <span style="margin-left:auto;font-size:.8rem;color:var(--text-muted)" id="dlpTableCount"></span>
+    </div>
+    <div id="dlpTableWrap"><div class="loading">Loading DLP alerts…</div></div>
+  </section>
+
+  <!-- Tab: Submit file event -->
+  <section id="tab-submit" style="display:none">
+    <div class="submit-panel">
+      <h3>⬆ Submit Test File Event → POST /dlp/analyze</h3>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Employee ID</label>
+          <input class="form-input" id="fEmpId" value="EMP104" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">File Name</label>
+          <input class="form-input" id="fFileName" value="Confidential_Sales_Q4.xlsx" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Action</label>
+          <select class="form-input" id="fAction">
+            <option value="download">download</option>
+            <option value="access">access</option>
+            <option value="transfer">transfer</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Destination</label>
+          <select class="form-input" id="fDest">
+            <option value="personal_email">personal_email</option>
+            <option value="usb">usb</option>
+            <option value="gdrive">gdrive</option>
+            <option value="dropbox">dropbox</option>
+            <option value="">Internal</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">File Count</label>
+          <input class="form-input" id="fCount" type="number" value="150" min="1" />
+        </div>
+      </div>
+      <button class="submit-btn" id="submitBtn" onclick="submitFileEvent()">Submit &amp; Analyze</button>
+      <div class="submit-result" id="submitResult"></div>
+    </div>
+  </section>
+</main>
+
+<!-- DLP alert detail drawer -->
+<div class="overlay" id="dlpOverlay" onclick="closeDlpDrawer()"></div>
+<div class="drawer" id="dlpDrawer">
+  <div class="drawer-header">
+    <h2 id="dlpDrawerTitle">DLP Alert Detail</h2>
+    <button class="drawer-close" onclick="closeDlpDrawer()">✕</button>
+  </div>
+  <div class="drawer-body" id="dlpDrawerBody"><div class="loading">Loading…</div></div>
+</div>
+
+<!-- Employee detail drawer -->
+<div class="overlay" id="empOverlay" onclick="closeEmpDrawer()"></div>
+<div class="drawer" id="empDrawer">
+  <div class="drawer-header">
+    <h2 id="empDrawerTitle">Employee Detail</h2>
+    <button class="drawer-close" onclick="closeEmpDrawer()">✕</button>
+  </div>
+  <div class="drawer-body" id="empDrawerBody"><div class="loading">Loading…</div></div>
+</div>
+
+<footer>
+  <strong>⚠ Synthetic data only.</strong>
+  This prototype does not monitor real employees.
+  Anomaly indicators are not proof of malicious intent — all high-risk results require human investigation.
+  &nbsp;|&nbsp; SentinelX · DLP + UEBA Integration &nbsp;|&nbsp; Member 4
+</footer>
+
+<script>
+/* ══════════════════════════════════════════════════════════════
+   SentinelX Unified Dashboard — DLP + UEBA
+   ══════════════════════════════════════════════════════════════ */
+
+const API_UEBA = 'http://localhost:8000/api/ueba';
+const API_DLP  = 'http://localhost:8000/dlp';
+
+let _employees = [], _filteredEmp = [];
+let _dlpAlerts = [], _filteredDlp = [];
+let _dlpDown   = false;
+let _pollTimer = null;
+
+// ── API helpers ───────────────────────────────────────────────
+async function apiFetch(url, opts = {}) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  return r.json();
+}
+
+function showError(msg) {
+  const el = document.getElementById('errorBanner');
+  el.textContent = msg;
+  el.style.display = 'block';
+  setTimeout(() => el.style.display = 'none', 8000);
+}
+
+// ── Tab navigation ────────────────────────────────────────────
+function showTab(tab) {
+  ['employees','dlp','submit'].forEach(t => {
+    document.getElementById('tab-' + t).style.display = t === tab ? '' : 'none';
+  });
+  document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+    btn.classList.toggle('active', ['employees','dlp','submit'][i] === tab);
+  });
+  if (tab === 'dlp') loadDlpAlerts();
+}
+
+// ── Polling / KPI ─────────────────────────────────────────────
+async function pollAll() {
+  // UEBA summary
+  try {
+    const s = await apiFetch(API_UEBA + '/summary');
+    document.getElementById('kpiEmployees').textContent = s.employees_monitored;
+    document.getElementById('kpiHigh').textContent      = s.high_risk_count;
+    document.getElementById('kpiUnusual').textContent   = s.unusual_activity_count;
+    document.getElementById('kpiPending').textContent   = s.pending_investigations;
+    document.getElementById('statusDot').style.background = '#3fb950';
+    document.getElementById('statusText').textContent = 'Live · ' + new Date().toLocaleTimeString();
+  } catch(e) {
+    document.getElementById('statusDot').style.background = '#f85149';
+    document.getElementById('statusText').textContent = 'UEBA offline';
+  }
+
+  // DLP summary
+  try {
+    const d = await apiFetch(API_DLP + '/summary');
+    const high = (d.by_severity?.critical || 0) + (d.by_severity?.high || 0);
+    document.getElementById('dlpTotal').textContent = d.total_alerts;
+    document.getElementById('dlpHigh').textContent  = high;
+    document.getElementById('dlpOpen').textContent  = d.open;
+    document.getElementById('dlpInvestigating').textContent = d.under_investigation;
+    _dlpDown = false;
+    document.getElementById('dlpBanner').style.display = 'none';
+  } catch(e) {
+    _dlpDown = true;
+    document.getElementById('dlpBanner').style.display = 'block';
+    ['dlpTotal','dlpHigh','dlpOpen','dlpInvestigating'].forEach(id =>
+      document.getElementById(id).textContent = '—');
+  }
+}
+
+// ── Employee table ────────────────────────────────────────────
+async function loadEmployees() {
+  try {
+    _employees = await apiFetch(API_UEBA + '/employees');
+    _filteredEmp = [..._employees];
+    renderEmployeeTable(_filteredEmp);
+  } catch(e) {
+    document.getElementById('tableWrap').innerHTML = `<div class="error-msg">Failed to load employees: ${e.message}</div>`;
+  }
+}
+
+function filterEmployees() {
+  const q = document.getElementById('searchInput').value.toLowerCase();
+  const lvl = document.getElementById('levelFilter').value;
+  _filteredEmp = _employees.filter(e =>
+    (!q   || e.employee_id.toLowerCase().includes(q)) &&
+    (!lvl || e.level === lvl)
+  );
+  renderEmployeeTable(_filteredEmp);
+}
+
+const COLORS = { high: '#f85149', medium: '#e3b341', low: '#3fb950', critical: '#f85149' };
+
+function renderEmployeeTable(employees) {
+  document.getElementById('tableCount').textContent = `${employees.length} employee${employees.length !== 1 ? 's' : ''}`;
+  if (!employees.length) {
+    document.getElementById('tableWrap').innerHTML = '<div class="empty-msg">No employees match filters.</div>';
+    return;
+  }
+  const rows = employees.map(e => {
+    const bc = COLORS[e.level] || '#c9d1d9';
+    return `<tr onclick="openEmpDrawer('${e.employee_id}')">
+      <td><strong>${e.employee_id}</strong></td>
+      <td><div class="score-bar"><span>${e.score}</span><div class="score-bar-bg"><div class="score-bar-fill" style="width:${e.score}%;background:${bc}"></div></div></div></td>
+      <td><span class="badge ${e.level}">${e.level}</span></td>
+      <td>${e.status}</td>
+      <td>${e.last_activity || '—'}</td>
+    </tr>`;
+  }).join('');
+  document.getElementById('tableWrap').innerHTML = `
+    <table>
+      <thead><tr>
+        <th>Employee ID</th><th>Risk Score</th><th>Level</th><th>Status</th><th>Last Activity</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+// ── DLP table ─────────────────────────────────────────────────
+async function loadDlpAlerts() {
+  if (_dlpDown) {
+    document.getElementById('dlpTableWrap').innerHTML = '<div class="error-msg">DLP module unavailable.</div>';
+    return;
+  }
+  try {
+    _dlpAlerts = await apiFetch(API_DLP + '/alerts');
+    _filteredDlp = [..._dlpAlerts];
+    renderDlpTable(_filteredDlp);
+  } catch(e) {
+    document.getElementById('dlpTableWrap').innerHTML = `<div class="error-msg">Failed to load DLP alerts: ${e.message}</div>`;
+  }
+}
+
+function filterDlp() {
+  const q = document.getElementById('dlpSearch').value.toLowerCase();
+  const sev = document.getElementById('dlpSevFilter').value;
+  _filteredDlp = _dlpAlerts.filter(a =>
+    a.module === 'dlp' &&
+    (!q   || (a.employee_id || '').toLowerCase().includes(q)) &&
+    (!sev || a.severity === sev)
+  );
+  renderDlpTable(_filteredDlp);
+}
+
+function renderDlpTable(alerts) {
+  document.getElementById('dlpTableCount').textContent = `${alerts.length} alert${alerts.length !== 1 ? 's' : ''}`;
+  if (!alerts.length) {
+    document.getElementById('dlpTableWrap').innerHTML = '<div class="empty-msg">No DLP alerts found.</div>';
+    return;
+  }
+  const rows = alerts.map(a => {
+    const ts = a.timestamp ? new Date(a.timestamp).toLocaleString() : '—';
+    const sev = a.severity || 'low';
+    return `<tr onclick="openDlpDrawer(${a.id})">
+      <td><strong>${a.employee_id}</strong></td>
+      <td>${(a.event_type || '').replace(/_/g,' ')}</td>
+      <td><span class="badge ${sev}">${sev}</span></td>
+      <td><div class="score-bar"><span>${a.risk_score}</span><div class="score-bar-bg"><div class="score-bar-fill" style="width:${a.risk_score}%;background:${COLORS[sev]||'#c9d1d9'}"></div></div></div></td>
+      <td><span class="badge dlp">${(a.status||'open').replace(/_/g,' ')}</span></td>
+      <td>${ts}</td>
+    </tr>`;
+  }).join('');
+  document.getElementById('dlpTableWrap').innerHTML = `
+    <table>
+      <thead><tr>
+        <th>Employee</th><th>Event Type</th><th>Severity</th><th>Risk Score</th><th>Status</th><th>Timestamp</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+// ── DLP detail drawer ─────────────────────────────────────────
+async function openDlpDrawer(alertId) {
+  document.getElementById('dlpDrawerTitle').textContent = `DLP Alert #${alertId}`;
+  document.getElementById('dlpDrawerBody').innerHTML = '<div class="loading">Loading…</div>';
+  document.getElementById('dlpOverlay').classList.add('open');
+  document.getElementById('dlpDrawer').classList.add('open');
+
+  try {
+    const d = await apiFetch(`${API_DLP}/explain/${alertId}`);
+    renderDlpDrawer(d);
+  } catch(e) {
+    document.getElementById('dlpDrawerBody').innerHTML = `<div class="error-msg">Failed to load: ${e.message}</div>`;
+  }
+}
+
+function closeDlpDrawer() {
+  document.getElementById('dlpOverlay').classList.remove('open');
+  document.getElementById('dlpDrawer').classList.remove('open');
+}
+
+function renderDlpDrawer(d) {
+  const sevColor = COLORS[d.severity] || '#c9d1d9';
+  const reasons = (d.why_flagged || []).map(r => `<div class="reason-item">⚠ ${r}</div>`).join('');
+  const recs = (d.recommendations || []).map(r => `<div class="rec-item">→ ${r}</div>`).join('');
+
+  document.getElementById('dlpDrawerBody').innerHTML = `
+    <div style="display:flex;align-items:center;gap:1rem;margin-bottom:1.25rem">
+      <div>
+        <div style="font-size:2rem;font-weight:800;color:${sevColor}">${d.risk_score}<span style="font-size:1rem;font-weight:400">/100</span></div>
+        <div style="font-size:.85rem;color:var(--text-muted)">${(d.severity||'').toUpperCase()} RISK</div>
+        <div style="font-size:.8rem;color:var(--text-muted);margin-top:.25rem">Employee: <strong>${d.employee_id}</strong></div>
+      </div>
+      <div style="flex:1">
+        <div style="font-size:.8rem;color:var(--text-muted)">File: <strong>${d.file || '—'}</strong></div>
+        <div style="font-size:.8rem;color:var(--text-muted)">Classification: <strong>${d.classification || '—'}</strong></div>
+      </div>
+    </div>
+    <div class="explain-panel">
+      <h4>Why This Was Flagged</h4>
+      ${reasons || '<div style="font-size:.8rem;color:var(--text-muted)">No specific reasons returned.</div>'}
+    </div>
+    <div class="explain-panel" style="border-color:var(--medium);margin-top:.75rem">
+      <h4>Recommendations</h4>
+      ${recs || '<div style="font-size:.8rem;color:var(--text-muted)">No recommendations.</div>'}
+    </div>`;
+}
+
+// ── Employee detail drawer ────────────────────────────────────
+async function openEmpDrawer(empId) {
+  document.getElementById('empDrawerTitle').textContent = `Employee: ${empId}`;
+  document.getElementById('empDrawerBody').innerHTML = '<div class="loading">Loading…</div>';
+  document.getElementById('empOverlay').classList.add('open');
+  document.getElementById('empDrawer').classList.add('open');
+
+  try {
+    const d = await apiFetch(`${API_UEBA}/employees/${empId}`);
+    renderEmpDrawer(d);
+  } catch(e) {
+    document.getElementById('empDrawerBody').innerHTML = `<div class="error-msg">Failed: ${e.message}</div>`;
+  }
+}
+
+function closeEmpDrawer() {
+  document.getElementById('empOverlay').classList.remove('open');
+  document.getElementById('empDrawer').classList.remove('open');
+}
+
+function renderEmpDrawer(d) {
+  const r = d.risk;
+  const level = r?.level || 'low';
+  const score = r?.score || 0;
+  const rec   = r?.recommendation || '';
+  const empId = d.employee_id;
+  const dlpAlerts = d.dlp_alerts || [];
+  const dlpStatus = d.dlp_status || 'unavailable';
+
+  // Demo actions (EMP104 only)
+  const demoHTML = empId === 'EMP104' ? `
+    <div class="demo-actions">
+      <button class="demo-btn" id="demoBtn" onclick="runDemo('${empId}')">▶ Run Demo Scenario (EMP104)</button>
+      <button class="reset-btn" id="resetBtn" onclick="resetDemo('${empId}')">↺ Reset</button>
+      <span class="demo-status" id="demoStatus"></span>
+    </div>` : '';
+
+  // Components
+  const compHTML = (r?.components || []).map(c => {
+    const pct = Math.round(100 * c.points / (c.max_points || 1));
+    return `<li class="component-item">
+      <div class="component-top">
+        <span class="component-name">${c.name}</span>
+        <span class="component-detected ${c.detected ? 'yes' : 'no'}">${c.detected ? '● Detected' : '○ Normal'}</span>
+      </div>
+      <div class="component-bar-bg"><div class="component-bar-fill" style="width:${pct}%"></div></div>
+      <div class="component-score">${c.points.toFixed(1)} / ${c.max_points} pts</div>
+      <div class="component-evidence">${c.evidence}</div>
+    </li>`;
+  }).join('');
+
+  // Correlated alerts timeline (combined UEBA + DLP)
+  const allTimeline = [...(d.correlated_alerts || []), ...dlpAlerts.map(a => ({...a, _from_dlp: true}))];
+  allTimeline.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+  const timelineHTML = allTimeline.length === 0
+    ? '<div class="empty-msg" style="padding:.75rem">No correlated alerts.</div>'
+    : allTimeline.map(a => {
+        const ts = a.timestamp ? new Date(a.timestamp).toLocaleString() : '—';
+        const explainLink = a.explain_url
+          ? ` · <a class="explain-link" href="#" onclick="openDlpDrawer(${a.details?.dlp_alert_id});event.stopPropagation()">Explain ↗</a>` : '';
+        return `<div class="timeline-item">
+          <div class="timeline-dot ${a.module}"></div>
+          <div class="timeline-content">
+            <div class="timeline-module" style="color:${moduleColor(a.module)}">${a.module.toUpperCase().replace('_',' ')}</div>
+            <div class="timeline-event">${(a.event_type||'').replace(/_/g,' ')}${explainLink}</div>
+            <div class="timeline-time">${ts} · severity: ${a.severity} · score: ${a.risk_score}</div>
+          </div>
+        </div>`;
+      }).join('');
+
+  // DLP alert summary
+  const dlpSummaryHTML = dlpAlerts.length === 0
+    ? `<div style="font-size:.8rem;color:var(--text-muted)">No DLP alerts in window (status: ${dlpStatus}).</div>`
+    : dlpAlerts.map(a => {
+        const id = a.details?.dlp_alert_id;
+        return `<div style="display:flex;align-items:center;gap:.75rem;padding:.5rem 0;border-bottom:1px solid var(--border)">
+          <span class="badge ${a.severity}">${a.severity}</span>
+          <span style="font-size:.85rem">${(a.event_type||'').replace(/_/g,' ')}</span>
+          <span style="font-size:.8rem;color:var(--text-muted)">score: ${a.risk_score}</span>
+          ${id ? `<a class="explain-link" href="#" onclick="openDlpDrawer(${id});event.stopPropagation()">Explain ↗</a>` : ''}
+        </div>`;
+      }).join('');
+
+  document.getElementById('empDrawerBody').innerHTML = `
+    ${demoHTML}
+    <div class="risk-gauge-row">
+      <div class="gauge-wrap"><div id="gaugeChart" style="width:180px;height:140px"></div></div>
+      <div>
+        <div class="risk-score-big ${level}">${score}<span style="font-size:1rem;font-weight:400">/100</span></div>
+        <div class="risk-label">${level.toUpperCase()} RISK</div>
+        <div class="rec-banner ${level}">⚠ ${rec}</div>
+      </div>
+    </div>
+
+    <section style="margin-bottom:1.25rem">
+      <h2>Risk Components</h2>
+      <ul class="components-list">${compHTML || '<li class="component-item"><div class="component-evidence">No components — run the pipeline first.</div></li>'}</ul>
+    </section>
+
+    <section style="margin-bottom:1.25rem">
+      <h2>DLP Alerts <span style="color:var(--dlp)">(${dlpAlerts.length})</span></h2>
+      ${dlpSummaryHTML}
+    </section>
+
+    <section>
+      <h2>Correlated Alert Timeline</h2>
+      <div class="timeline">${timelineHTML}</div>
+    </section>`;
+
+  setTimeout(() => {
+    Plotly.newPlot('gaugeChart', [{
+      type: 'indicator', mode: 'gauge+number', value: score,
+      gauge: {
+        axis: { range:[0,100], tickcolor:'#6e7681', tickfont:{color:'#6e7681',size:10} },
+        bar: { color: COLORS[level] || '#c9d1d9' },
+        bgcolor: '#1f2937', borderwidth: 0,
+        steps: [
+          { range:[0,39],  color:'rgba(63,185,80,0.12)' },
+          { range:[40,69], color:'rgba(227,179,65,0.12)' },
+          { range:[70,100],color:'rgba(248,81,73,0.12)' },
+        ],
+      },
+      number: { font:{ color: COLORS[level]||'#c9d1d9', size:28 }, suffix:'/100' },
+    }], {
+      paper_bgcolor:'transparent', font:{color:'#c9d1d9'},
+      margin:{t:10,r:10,b:10,l:10},
+    }, { displayModeBar:false, responsive:true });
+  }, 50);
+}
+
+function moduleColor(mod) {
+  return { dlp:'#a371f7', network_ids:'#58a6ff', email_threat:'#e3b341', ueba:'#f85149' }[mod] || '#c9d1d9';
+}
+
+// ── Submit file event ─────────────────────────────────────────
+async function submitFileEvent() {
+  const btn = document.getElementById('submitBtn');
+  const result = document.getElementById('submitResult');
+  btn.disabled = true;
+  result.style.display = 'none';
+
+  const payload = {
+    employee_id: document.getElementById('fEmpId').value.trim(),
+    file_name:   document.getElementById('fFileName').value.trim(),
+    action:      document.getElementById('fAction').value,
+    destination: document.getElementById('fDest').value || null,
+    file_count:  parseInt(document.getElementById('fCount').value) || 1,
+  };
+
+  try {
+    const data = await apiFetch(API_DLP + '/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (data.status === 'alert') {
+      const a = data.alert;
+      result.className = 'submit-result ok';
+      result.innerHTML = `🚨 Alert created: <strong>${(a.event_type||'').replace(/_/g,' ')}</strong> · severity <strong>${a.severity}</strong> · score <strong>${a.risk_score}</strong>`;
+    } else {
+      result.className = 'submit-result ok';
+      result.innerHTML = '✓ No threat detected — file event is clean.';
+    }
+    result.style.display = 'block';
+
+    // Refresh DLP table and KPIs
+    await loadDlpAlerts();
+    await pollAll();
+    await loadEmployees();
+  } catch(e) {
+    result.className = 'submit-result err';
+    result.textContent = `Error: ${e.message}`;
+    result.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ── Demo scenario ─────────────────────────────────────────────
+async function runDemo(empId) {
+  const btn = document.getElementById('demoBtn');
+  const rst = document.getElementById('resetBtn');
+  const st  = document.getElementById('demoStatus');
+  btn.disabled = rst.disabled = true;
+  st.textContent = 'Injecting anomaly…';
+  try {
+    const r = await apiFetch(`${API_UEBA}/simulate/${empId}`, { method:'POST' });
+    st.textContent = r.message;
+    await Promise.all([loadEmployees(), pollAll()]);
+    await openEmpDrawer(empId);
+  } catch(e) {
+    st.textContent = `Error: ${e.message}`;
+    showError(`Demo failed: ${e.message}`);
+  } finally { btn.disabled = rst.disabled = false; }
+}
+
+async function resetDemo(empId) {
+  const btn = document.getElementById('resetBtn');
+  const st  = document.getElementById('demoStatus');
+  btn.disabled = true;
+  st.textContent = 'Resetting…';
+  try {
+    await apiFetch(`${API_UEBA}/simulate/reset?employee_id=${empId}`, { method:'POST' });
+    st.textContent = 'Reset complete.';
+    await Promise.all([loadEmployees(), pollAll()]);
+    await openEmpDrawer(empId);
+  } catch(e) {
+    st.textContent = `Error: ${e.message}`;
+  } finally { btn.disabled = false; }
+}
+
+// ── Keyboard shortcut ─────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeDlpDrawer(); closeEmpDrawer(); }
+});
+
+// ── Bootstrap ─────────────────────────────────────────────────
+(async function init() {
+  await Promise.all([pollAll(), loadEmployees()]);
+  _pollTimer = setInterval(pollAll, 10_000);
+})();
+</script>
+</body>
+</html>
