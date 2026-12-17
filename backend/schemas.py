@@ -30,7 +30,7 @@ class AlertOut(BaseModel):
 class FileEventIn(BaseModel):
     employee_id: str
     file_name: str
-    file_classification: str
+    file_classification: Optional[str] = None   # auto-detected if not provided
     action: str
     destination: Optional[str] = None
     file_count: int = 1
