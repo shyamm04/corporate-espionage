@@ -9,7 +9,6 @@ backend/
 ├── schemas.py        # Shared Pydantic schemas (DO NOT MODIFY without team discussion)
 ├── modules/
 │   ├── dlp/          # Member 1 - Confidential data protection
-│   ├── email_threat/ # Member 2 - Phishing detection
 │   ├── network_ids/  # Member 3 - Unauthorized access detection
 │   └── ueba/         # Member 4 - Insider threat analytics
 └── core/             # Shared alert correlation (Member 4 leads)
@@ -54,18 +53,6 @@ python -m uvicorn main:app --reload
 - `backend/modules/dlp/detector.py`   — DLP threat detection
 - `backend/modules/dlp/router.py`     — `/dlp/*` endpoints
 
-### Member 2 (Email Threat)
-- Work inside `backend/modules/email_threat/`
-- Implemented in `__init__.py`, `features.py`, `image_scan.py`, `model.py`, `service.py`, and `api.py`
-- Integrated router endpoints: `GET /email_threat/health`, `GET /email_threat/ui`, `POST /email_threat/analyze`, `POST /email_threat/inspect-urls`, `POST /email_threat/inspect-sender`, `GET /email_threat/employees/{employee_id}`, and `GET /email_threat/alerts`
-- Suspicious and phishing results are saved to the shared `security_alerts` table (`module=email_threat`); clean results are returned without creating an alert row
-- The UI is served from `/email_threat/ui`; it shows model confidence, suspicious-level percentage, heuristic threat score, and a safe/unsafe score meter
-- Employee-directory lookup is optional and disabled unless `SENTINELX_ENABLE_EMPLOYEE_LOOKUP=true`; configure an authorized CSV/XLSX with `SENTINELX_EMPLOYEE_DIRECTORY`. Lookup requires an exact unique employee ID; spelling hints never return nearby records. This endpoint exposes employee details, so do not enable it for public access without authorization.
-- Uploads accept at most 3 PNG/JPEG/WEBP images, up to 4 MB each. Local face detection reports presence/count only and does not identify people
-- Raw `.eml` header summaries report SPF/DKIM/DMARC claims as unverified; they are not authentication results from a trusted mail gateway
-- OCR requires the Tesseract executable in addition to the Python dependencies (macOS/Homebrew: `brew install tesseract`); without it, images are validated but image text is not extracted
-- The `email_threat` router is registered in `backend/main.py`
-
 ### Member 3 (Network IDS)
 - Work inside `backend/modules/network_ids/`
 - Create: `__init__.py`, `detector.py`, `router.py`
@@ -99,5 +86,5 @@ python -m uvicorn main:app --reload
 - Branch naming: `member-1-dlp`, `member-2-email`, `member-3-network`, `member-4-ueba`
 - Merge into `master` only after testing
 
-## Member 2 module usage
-Start the backend from `backend/` with `python -m uvicorn main:app --reload`, then open `http://localhost:8000/email_threat/ui`. API docs are available at `http://localhost:8000/docs`.
+## Backend usage
+Start the backend from `backend/` with `python -m uvicorn main:app --reload`. API docs are available at `http://localhost:8000/docs`.
