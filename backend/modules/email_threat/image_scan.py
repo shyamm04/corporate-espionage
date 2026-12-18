@@ -20,7 +20,6 @@ def scan_images(images: List[Dict[str, str]]) -> dict:
     text_parts = []
     details = []
     ocr_available = True
-    face_detection_available = True
     try:
         import pytesseract
     except ImportError:
@@ -63,31 +62,13 @@ def scan_images(images: List[Dict[str, str]]) -> dict:
                 status = "OCR engine unavailable; image validated only"
         if extracted:
             text_parts.append(extracted)
-        try:
-            import cv2
-            import numpy as np
-            cascade = cv2.CascadeClassifier(
-                cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-            gray = np.asarray(image_for_ocr.convert("L"))
-            faces = cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5,
-                                             minSize=(30, 30))
-            face_detection = {"status": "face_presence_detected" if len(faces) else "no_face_detected",
-                              "face_count": len(faces)}
-        except ImportError:
-            face_detection_available = False
-            face_detection = {"status": "unavailable", "face_count": None}
-        except (cv2.error, OSError):
-            face_detection_available = False
-            face_detection = {"status": "unavailable", "face_count": None}
         details.append({"filename": filename, "format": image_format,
                         "width": width, "height": height, "status": status,
-                        "text_found": bool(extracted), "face_detection": face_detection})
+                        "text_found": bool(extracted)})
 
     return {
         "image_count": len(details),
         "ocr_available": ocr_available,
-        "face_detection_available": face_detection_available,
-        "face_detection_is_identification": False,
         "images": details,
         "extracted_text": "\n".join(text_parts),
         "embedded_url_count": 0,

@@ -98,9 +98,7 @@ def _load_csv(path):
 
 
 def _matrix(samples, vec, fit=False):
-    # The classifier has no employee-directory feature; skip directory I/O here.
-    feats = [extract_features(s["sender"], s["subject"], s["body"], s.get("attachments"),
-                              check_directory=False) for s in samples]
+    feats = [extract_features(s["sender"], s["subject"], s["body"], s.get("attachments")) for s in samples]
     text = [f["text"] + " " + s["sender"] for f, s in zip(feats, samples)]
     num = csr_matrix(np.array([f["vector"] for f in feats]))
     tf = vec.fit_transform(text) if fit else vec.transform(text)

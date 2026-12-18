@@ -1,17 +1,12 @@
 import unittest
 import base64
 import io
-import os
-import tempfile
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from PIL import Image
 
-from modules.email_threat.api import (EmailIn, SenderCheckIn, UrlIn, analyze, get_employee,
-                                      inspect_sender, inspect_urls)
-from modules.email_threat.features import (analyze_sender, analyze_urls, email_address_error,
-                                           extract_features, lookup_employee, parse_raw_email)
+from modules.email_threat.api import EmailIn, UrlIn, analyze, inspect_urls
+from modules.email_threat.features import analyze_sender, analyze_urls, email_address_error, extract_features
 from modules.email_threat.image_scan import scan_images
 from modules.email_threat.service import _threat_type, analyze_email
 
@@ -76,8 +71,6 @@ class ImageScanTests(unittest.TestCase):
         self.assertEqual(result["image_count"], 1)
         self.assertEqual(result["images"][0]["format"], "PNG")
         self.assertIn("status", result["images"][0])
-        self.assertIn("face_detection", result["images"][0])
-        self.assertFalse(result["face_detection_is_identification"])
 
     def test_rejects_non_image_payload(self):
         with self.assertRaisesRegex(ValueError, "not a valid supported image"):
@@ -189,61 +182,6 @@ class TypoAwareDetectionTests(unittest.TestCase):
         self.assertEqual(result["verdict"], "suspicious")
         self.assertGreaterEqual(result["threat_risk_percent"], 55)
         self.assertTrue(any("misspelled promotional" in reason for reason in result["explanation"]))
-
-
-class DirectoryAndHeaderTests(unittest.TestCase):
-    def setUp(self):
-        self.temp_dir = tempfile.TemporaryDirectory()
-        self.directory = Path(self.temp_dir.name) / "directory.csv"
-        self.directory.write_text(
-            "employee_id,name,email,department\n"
-            "EMP001,Test Person,person.one@example.test,QA\n",
-            encoding="utf-8")
-
-    def tearDown(self):
-        self.temp_dir.cleanup()
-
-    def test_exact_directory_sender_is_safe_with_zero_risk(self):
-        with patch.dict(os.environ, {"SENTINELX_EMPLOYEE_DIRECTORY": str(self.directory)}), \
-             patch("modules.email_threat.service.predict_proba", return_value=[0.99, 0.01, 0.0]):
-            result = analyze_email(sender="person.one@example.test", subject="Meeting notes",
-                                   body="Please review the agenda.", employee_id="EMP001")
-        self.assertEqual(result["verdict"], "legitimate")
-        self.assertEqual(result["threat_risk_percent"], 0)
-        self.assertEqual(result["sender_typo_error_percent"], 0)
-        self.assertTrue(result["employee_directory_check"]["matched"])
-
-    def test_small_mailbox_typo_is_reviewed_and_scored_without_record_disclosure(self):
-        with patch.dict(os.environ, {"SENTINELX_EMPLOYEE_DIRECTORY": str(self.directory)}):
-            checked = inspect_sender(SenderCheckIn(sender="person.on@example.test", employee_id="EMP001"))
-            with patch("modules.email_threat.service.predict_proba", return_value=[0.99, 0.01, 0.0]):
-                result = analyze_email(sender="person.on@example.test", subject="Meeting notes",
-                                       body="Please review the agenda.", employee_id="EMP001")
-        self.assertEqual(checked["status"], "review")
-        self.assertNotIn("person.one@example.test", checked["message"])
-        self.assertGreater(result["sender_typo_error_percent"], 0)
-        self.assertLess(result["sender_typo_error_percent"], 10)
-
-    def test_employee_lookup_is_exact_unique_and_opt_in(self):
-        with patch.dict(os.environ, {"SENTINELX_EMPLOYEE_DIRECTORY": str(self.directory),
-                                     "SENTINELX_ENABLE_EMPLOYEE_LOOKUP": "true"}):
-            self.assertEqual(lookup_employee("EMP001")["email"], "person.one@example.test")
-            self.assertEqual(get_employee("EMP001")["employee"]["name"], "Test Person")
-            with self.assertRaises(Exception) as context:
-                get_employee("EMP00I")
-            self.assertEqual(context.exception.status_code, 422)
-        with patch.dict(os.environ, {"SENTINELX_ENABLE_EMPLOYEE_LOOKUP": "false"}):
-            with self.assertRaises(Exception) as context:
-                get_employee("EMP001")
-            self.assertEqual(context.exception.status_code, 404)
-
-    def test_raw_email_authentication_results_are_unverified_claims(self):
-        raw = ("From: analyst@example.test\nSubject: Status\n"
-               "Authentication-Results: mx.example.test; spf=pass; dkim=fail; dmarc=pass\n"
-               "Content-Type: text/plain; charset=utf-8\n\nHello\n")
-        authentication = parse_raw_email(raw)["authentication"]
-        self.assertFalse(authentication["verified"])
-        self.assertEqual(authentication["claims"][0]["methods"]["dkim"], "fail")
 
 
 if __name__ == "__main__":

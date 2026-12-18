@@ -84,13 +84,6 @@ button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 .risk-meter-marker{position:absolute;top:-4px;width:3px;height:18px;border:1px solid #edf3f7;border-radius:3px;background:#0b0f14;transform:translateX(-50%);transition:left .55s ease;box-shadow:0 0 8px rgba(237,243,247,.55)}
 .risk-meter-labels{display:flex;justify-content:space-between;gap:12px;margin:0 0 22px;color:#97a7bb;font:10px var(--mono)}
 .risk-meter-labels .safe-label{color:var(--ok)}.risk-meter-labels .unsafe-label{color:var(--bad)}
-.sender-check{margin-top:8px;min-height:18px;color:#8f9ab6;font-size:10px}
-.sender-check.verified{color:var(--ok)}.sender-check.review{color:var(--warn)}
-.lookup-row{display:flex;gap:8px}.lookup-row input{min-width:0}.lookup-row button{flex:none;padding:9px 11px;font-size:10px}
-.template-link{display:inline-block;margin-top:8px;color:var(--cyan);text-decoration:none}.template-link:hover{text-decoration:underline}
-.employee-record{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:9px;background:rgba(7,13,22,.45)}
-.employee-record div{display:flex;justify-content:space-between;gap:12px;padding:5px 3px;border-bottom:1px solid rgba(92,173,174,.12);font-size:11px}
-.employee-record div:last-child{border-bottom:0}.employee-record span{color:var(--mute);text-transform:capitalize}.employee-record strong{color:var(--ink);text-align:right;overflow-wrap:anywhere}
 .metrics{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:0}
 .threat-tags{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0 16px}
 .threat-tag{display:inline-flex;align-items:center;padding:5px 8px;border:1px solid rgba(255,113,137,.26);border-radius:6px;background:rgba(255,113,137,.07);color:#ff9aaa;font-size:10px;font-weight:650}
@@ -109,27 +102,7 @@ pre{max-height:180px;overflow:auto;padding:12px;border:1px solid #243248;border-
 .footer{display:flex;justify-content:space-between;gap:16px;margin-top:22px;color:#5e6d81;font:9px var(--mono);letter-spacing:.08em;text-transform:uppercase}
 @media(max-width:860px){.topbar{margin-bottom:38px}.workspace{grid-template-columns:1fr}.empty-state{min-height:340px}.intro{align-items:flex-start}.scan-id{display:none}}
 @media(max-width:520px){.shell{padding-top:18px}.topbar{margin-bottom:31px;padding-bottom:16px}.system-state{font-size:9px}.intro{margin-bottom:22px}h1{font-size:38px}.card-head{padding:17px 18px}.form-body,.result-body{padding-left:18px;padding-right:18px}.field-row{grid-template-columns:1fr}.actions{align-items:stretch;flex-direction:column}.actions button{width:100%}.footer{flex-direction:column}}
-@media(max-width:520px){.lookup-row{align-items:stretch;flex-direction:column}.lookup-row button{width:100%}.employee-record div{align-items:flex-start;flex-direction:column}.employee-record strong{text-align:left}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition:none!important}}
-/* Modern dark security-console theme */
-:root{color-scheme:dark;--bg:#0b0f14;--panel:#131a22;--panel-hi:#19232d;--ink:#edf3f7;--mute:#91a1ae;--line:#293844;--cyan:#5eead4;--lime:#a3e635;--ok:#6ee7a8;--warn:#fbbf60;--bad:#fb7185}
-body{background:radial-gradient(ellipse at 82% 0%,rgba(45,212,191,.13),transparent 34%),radial-gradient(ellipse at 5% 90%,rgba(163,230,53,.07),transparent 30%),linear-gradient(145deg,#090d12,#0d141b 58%,#0a1016)}
-body:before{opacity:.08;background-image:linear-gradient(rgba(147,197,173,.16) 1px,transparent 1px),linear-gradient(90deg,rgba(147,197,173,.16) 1px,transparent 1px);background-size:52px 52px}
-.brand-mark{border-radius:9px;color:var(--cyan);border-color:rgba(94,234,212,.4);background:rgba(94,234,212,.08);box-shadow:0 0 22px rgba(94,234,212,.08)}
-.eyebrow,.step{color:var(--cyan)}h1 span{color:var(--cyan);text-shadow:0 0 22px rgba(94,234,212,.15)}
-.card{background:linear-gradient(145deg,rgba(21,30,39,.97),rgba(15,22,29,.98));border-color:#2b3b46;border-radius:13px;box-shadow:0 20px 58px rgba(0,0,0,.24)}
-.card-head{border-color:#293844;background:linear-gradient(90deg,rgba(94,234,212,.035),transparent)}
-input,textarea{border-color:#30414c;border-radius:8px;background:#0d141a}
-input:focus,textarea:focus{border-color:rgba(94,234,212,.72);background:#101a20;box-shadow:0 0 0 3px rgba(94,234,212,.09)}
-.primary{background:var(--cyan);color:#08201e;box-shadow:0 5px 20px rgba(94,234,212,.12)}
-.secondary{color:#c0ccd3;border-color:#354651}.secondary:hover{border-color:var(--cyan)}
-.orb{background:radial-gradient(circle,rgba(94,234,212,.12),rgba(94,234,212,.015) 61%,transparent 62%)}
-.orb:before,.orb:after{border-color:rgba(94,234,212,.23)}.orb:after{border-color:rgba(163,230,53,.17)}
-.orb svg{color:var(--cyan);filter:drop-shadow(0 0 10px rgba(94,234,212,.3))}
-.metric,.live-links,.upload-box{border-color:#2b3b46;background:rgba(8,14,19,.48)}
-.live-link{background:#121c23;color:#c5d2d9}.bar{background:#293944}.bar i{background:linear-gradient(90deg,var(--cyan),var(--warn),var(--bad))}
-.recommendation{border-color:rgba(94,234,212,.22);background:rgba(94,234,212,.04)}.recommendation dt{color:var(--cyan)}
-.employee-record{border-color:#344b4d;background:rgba(10,26,27,.4)}.employee-record span{color:#91a8a8}.employee-record strong{color:#e4f6ed}
 </style>
 </head>
 <body>
@@ -146,14 +119,14 @@ input:focus,textarea:focus{border-color:rgba(94,234,212,.72);background:#101a20;
     <section class="card" aria-labelledby="compose-title">
       <div class="card-head"><div class="card-title"><span class="step">01</span><span id="compose-title">Message details</span></div><span class="micro">Input payload</span></div>
       <div class="form-body">
-        <div class="field"><label for="sender">Sender <small>FROM ADDRESS</small></label><input id="sender" autocomplete="off" placeholder="IT Support &lt;support@example-secure.xyz&gt;"><p class="sender-check" id="sender-check" aria-live="polite">Directory check is optional; configure an approved directory for exact-match checks.</p></div>
+        <div class="field"><label for="sender">Sender <small>FROM ADDRESS</small></label><input id="sender" autocomplete="off" placeholder="IT Support &lt;support@example-secure.xyz&gt;"></div>
         <div class="field"><label for="subject">Subject <small>EMAIL SUBJECT</small></label><input id="subject" autocomplete="off" placeholder="Enter the subject line"></div>
         <div class="field"><label for="body">Message body <small>EMAIL CONTENT</small></label><textarea id="body" placeholder="Paste the email text here…"></textarea>
           <div class="live-links" id="live-links" aria-live="polite"><div class="live-links-head"><span>Live URL inspection</span><span id="url-status">Waiting for text</span></div><p class="live-empty" id="url-empty">URLs in the subject and message will be checked as you type. Links are analyzed locally; the app does not open them.</p><div class="live-link-list" id="url-list"></div></div>
         </div>
         <div class="field"><label for="att">Attachments <small>COMMA-SEPARATED NAMES</small></label><input id="att" autocomplete="off" placeholder="invoice.pdf.exe, form.html"></div>
-        <div class="field"><label for="images">Image attachments <small>PNG / JPEG / WEBP · MAX 3, 4 MB EACH</small></label><div class="upload-box"><input id="images" type="file" accept="image/png,image/jpeg,image/webp" multiple><p class="upload-hint">Local OCR checks embedded text; face detection counts presence only and does not identify anyone.</p></div><p class="live-empty" id="image-list">No images selected.</p></div>
-        <div class="field-row"><div class="field"><label for="emp">Employee ID</label><div class="lookup-row"><input id="emp" placeholder="Enter exact employee ID" autocomplete="off"><button class="secondary" id="lookup-employee" type="button">Fetch directory record</button></div><a class="micro template-link" href="/email_threat/employee-directory-template" download>Download employee CSV template</a><p class="sender-check" id="employee-lookup-status" aria-live="polite">Employee details load only from your configured directory; nothing is guessed.</p><div id="employee-record" class="employee-record" hidden></div></div><div class="field" aria-hidden="true"><label>Privacy</label><input value="Local analysis" disabled></div></div>
+        <div class="field"><label for="images">Image attachments <small>PNG / JPEG / WEBP · MAX 3, 4 MB EACH</small></label><div class="upload-box"><input id="images" type="file" accept="image/png,image/jpeg,image/webp" multiple><p class="upload-hint">Image text is scanned for embedded links when local OCR is installed.</p></div><p class="live-empty" id="image-list">No images selected.</p></div>
+        <div class="field-row"><div class="field"><label for="emp">Employee ID</label><input id="emp" value="EMP104" autocomplete="off"></div><div class="field" aria-hidden="true"><label>Privacy</label><input value="Local analysis" disabled></div></div>
         <div class="actions"><button class="primary" id="go"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.64 5.64l2.12 2.12m8.48 8.48 2.12 2.12m0-12.72-2.12 2.12m-8.48 8.48-2.12 2.12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.7"/></svg>Run threat analysis</button><button class="secondary" id="demo">Load phishing sample</button></div>
         <p class="privacy-note"><span>●</span> Message content is sent to this app's local analysis API.</p>
       </div>
@@ -169,44 +142,6 @@ input:focus,textarea:focus{border-color:rgba(94,234,212,.72);background:#101a20;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>\"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let urlTimer;
-let senderTimer;
-let employeeLookupTimer;
-async function inspectLiveSender(){
-  const sender=$("sender").value.trim();
-  const employeeId=$("emp").value.trim();
-  const status=$("sender-check");
-  if(!sender){status.className="sender-check";status.textContent="Directory check is optional; configure an approved directory for exact-match checks.";return}
-  status.className="sender-check";status.textContent="Checking approved directory…";
-  try{
-    const response=await fetch("/email_threat/inspect-sender",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sender,employee_id:employeeId})});
-    const data=await response.json();
-    if(!response.ok)throw new Error(data.detail||"Sender check unavailable");
-    status.className=`sender-check ${data.status==="verified"?"verified":data.status==="review"?"review":""}`;
-    status.textContent=data.message;
-  }catch(error){status.className="sender-check review";status.textContent=error.message}
-}
-for(const id of ["sender","emp"]){$(id).addEventListener("input",()=>{clearTimeout(senderTimer);senderTimer=setTimeout(inspectLiveSender,300)})}
-async function lookupEmployee(){
-  const employeeId=$("emp").value.trim();
-  const status=$("employee-lookup-status");
-  const card=$("employee-record");
-  card.hidden=true;card.innerHTML="";
-  if(!employeeId){status.className="sender-check review";status.textContent="Enter an employee ID to look up.";return}
-  status.className="sender-check";status.textContent="Fetching exact directory record…";
-  try{
-    const response=await fetch(`/email_threat/employees/${encodeURIComponent(employeeId)}`);
-    const data=await response.json();
-    if(!response.ok)throw new Error(data.detail||"Employee lookup unavailable");
-    const employee=data.employee;
-    status.className="sender-check verified";status.textContent="Exact ID found in the configured directory.";
-    if(employee.email){$("sender").value=employee.email;inspectLiveSender()}
-    card.innerHTML=Object.entries(employee).map(([key,value])=>`<div><span>${esc(key.replaceAll("_"," "))}</span><strong>${esc(value||"—")}</strong></div>`).join("");
-    card.hidden=false;
-  }catch(error){status.className="sender-check review";status.textContent=error.message}
-}
-$("lookup-employee").addEventListener("click",lookupEmployee);
-$("emp").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();lookupEmployee()}});
-$("emp").addEventListener("input",()=>{clearTimeout(employeeLookupTimer);employeeLookupTimer=setTimeout(lookupEmployee,500)});
 async function inspectLiveUrls(){
   const text=`${$("subject").value}\n${$("body").value}`.trim();
   if(!text){$("url-status").textContent="Waiting for text";$("url-empty").hidden=false;$("url-empty").textContent="URLs in the subject and message will be checked as you type. Links are analyzed locally; the app does not open them.";$("url-list").innerHTML="";return}
@@ -251,7 +186,6 @@ $("go").onclick=async()=>{
     if(!r.ok) throw new Error((await r.json()).detail||r.statusText);
     const d=await r.json();
     const title={phishing:"Phishing detected",suspicious:"Suspicious email",legitimate:"Safe · no known indicators"}[d.verdict];
-    const directoryError=d.sender_typo_error_percent===null||d.sender_typo_error_percent===undefined?"":`<div class="metric"><dt>Sender directory typo difference</dt><dd>${d.sender_typo_error_percent}%</dd></div>`;
     $("out").innerHTML=`<div class="result-label">Classification / ${esc(d.verdict)}</div>
       <p class="verdict ${d.verdict}">${title}</p>
       <div class="score-line"><span>MODEL CONFIDENCE&nbsp; ${d.confidence}%</span><span>SUSPICIOUS LEVEL&nbsp; ${d.probabilities.suspicious}%</span><span>THREAT SCORE&nbsp; ${d.threat_risk_percent}%</span></div>
@@ -265,11 +199,9 @@ $("go").onclick=async()=>{
       <dl class="metrics"><div class="metric"><dt>Threat type</dt><dd>${esc(d.threat)}</dd></div>
       <div class="metric"><dt>Suspicious URL</dt><dd>${esc(d.suspicious_url)}</dd></div>
       <div class="metric"><dt>Sender impersonation</dt><dd>${esc(d.sender_impersonation)}</dd></div>
-      ${directoryError}
       <div class="metric"><dt>Suspicious attachment</dt><dd>${esc(d.suspicious_attachment)}</dd></div></dl>
       <dl class="recommendation"><dt>Recommended action</dt><dd>${esc(d.recommendation)}</dd></dl>
-      ${d.email_authentication?`<h3 class="detail-title">Email authentication headers</h3>${d.email_authentication.claims.length?`<ul>${d.email_authentication.claims.map((claim,index)=>`<li>Header claim ${index+1}: SPF ${esc(claim.methods.spf)}, DKIM ${esc(claim.methods.dkim)}, DMARC ${esc(claim.methods.dmarc)}</li>`).join("")}</ul>`:`<p class="model-note">No Authentication-Results claims found in the supplied headers.</p>`}<p class="model-note">${esc(d.email_authentication.note)}</p>`:""}
-      ${d.image_scan&&d.image_scan.image_count?`<h3 class="detail-title">Image scan · ${d.image_scan.image_count}</h3><ul>${d.image_scan.images.map(image=>{const face=image.face_detection||{};const faceText=face.status==="face_presence_detected"?`${face.face_count} face(s) detected; identity not analyzed`:face.status==="no_face_detected"?"No face detected":"Face detection unavailable";return `<li>${esc(image.filename)} — ${esc(image.status)}${image.width?` (${image.width}×${image.height})`:""}<br><span class="muted">Face presence: ${esc(faceText)}</span></li>`}).join("")}</ul>${d.image_scan.embedded_urls.length?`<p class="detail-title">Links found inside images</p><ul>${d.image_scan.embedded_urls.map(item=>`<li>${esc(item.url)}${item.reasons.length?` — ${item.reasons.map(esc).join("; ")}`:""}</li>`).join("")}</ul>`:""}`:""}
+      ${d.image_scan&&d.image_scan.image_count?`<h3 class="detail-title">Image scan · ${d.image_scan.image_count}</h3><ul>${d.image_scan.images.map(image=>`<li>${esc(image.filename)} — ${esc(image.status)}${image.width?` (${image.width}×${image.height})`:""}</li>`).join("")}</ul>${d.image_scan.embedded_urls.length?`<p class="detail-title">Links found inside images</p><ul>${d.image_scan.embedded_urls.map(item=>`<li>${esc(item.url)}${item.reasons.length?` — ${item.reasons.map(esc).join("; ")}`:""}</li>`).join("")}</ul>`:""}`:""}
       <h3 class="detail-title">Signals detected</h3><ul>${d.explanation.map(e=>`<li>${esc(e)}</li>`).join("")}</ul>
         <p class="model-note">Model classification: ${esc(d.model_verdict)}${d.rule_override?" · final verdict strengthened by detected security indicators":""}. Automated analysis is advisory; verify suspicious messages through a trusted channel.</p>
       <h3 class="detail-title">SentinelX alert / JSON</h3><pre>${esc(JSON.stringify(d.alert,null,2))}</pre>`;
