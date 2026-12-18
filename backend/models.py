@@ -20,6 +20,7 @@ class Employee(Base):
     name = Column(String)
     department = Column(String)
     role = Column(String)
+    dlp_permission = Column(String, default="public")  # public / internal / confidential / restricted
 
 class FileEvent(Base):
     __tablename__ = "file_events"

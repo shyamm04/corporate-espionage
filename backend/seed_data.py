@@ -15,11 +15,11 @@ db = SessionLocal()
 
 # 1. Seed employees
 employees = [
-    Employee(employee_id="EMP101", name="Michael Scott",   department="Management", role="Regional Manager"),
-    Employee(employee_id="EMP102", name="Dwight Schrute",  department="Sales",      role="Assistant Manager"),
-    Employee(employee_id="EMP103", name="Jim Halpert",     department="Sales",      role="Sales Rep"),
-    Employee(employee_id="EMP104", name="Ryan Howard",     department="Temp",       role="Business Dev"),
-    Employee(employee_id="EMP105", name="Angela Martin",   department="Accounting", role="Senior Accountant"),
+    Employee(employee_id="EMP101", name="Michael Scott",  department="Management", role="Regional Manager",   dlp_permission="restricted"),
+    Employee(employee_id="EMP102", name="Dwight Schrute", department="Sales",      role="Assistant Manager",  dlp_permission="confidential"),
+    Employee(employee_id="EMP103", name="Jim Halpert",    department="Sales",      role="Sales Rep",           dlp_permission="internal"),
+    Employee(employee_id="EMP104", name="Ryan Howard",    department="Temp",       role="Business Dev",        dlp_permission="internal"),
+    Employee(employee_id="EMP105", name="Angela Martin",  department="Accounting", role="Senior Accountant",   dlp_permission="confidential"),
 ]
 for emp in employees:
     existing = db.query(Employee).filter(Employee.employee_id == emp.employee_id).first()
@@ -50,7 +50,7 @@ for ev in demo_events:
     db.add(db_event)
     db.commit()
 
-    alert_data = analyze_file_event(ev)
+    alert_data = analyze_file_event(ev, db)
     if alert_data:
         db_alert = SecurityAlert(
             employee_id=alert_data["employee_id"],
