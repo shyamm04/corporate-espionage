@@ -42,6 +42,13 @@ def _detect_flags(employee_id: str, events: list[dict]) -> tuple[list[str], dict
         flags.append("off_hours_login")
         details["off_hours_timestamps"] = [e["timestamp"].isoformat() for e in off_hours]
 
+    # location anomaly
+    locations = list({e["location"] for e in events if e.get("location")})
+    details["locations"] = locations
+    if len(locations) > 1:
+        flags.append("multiple_locations")
+        details["location_anomaly"] = True
+
     return flags, details
 
 
