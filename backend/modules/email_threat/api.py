@@ -5,10 +5,9 @@
 from typing import List, Optional
 from pathlib import Path
 import os
-import secrets
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi import Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -19,11 +18,11 @@ from .model import load
 from .service import analyze_email, push_alert
 from .detector import normalize_analysis_result
 from .router import get_db, persist_shared_alert
+from . import access_control
 
 router = APIRouter(prefix="/api/email_threat", tags=["email_threat"])
 DIRECTORY_TEMPLATE = Path(__file__).resolve().parents[2] / "employee_directory_template.csv"
 UI_FILE = Path(__file__).resolve().parent / "static" / "index.html"
-employee_lookup_security = HTTPBasic(auto_error=False)
 
 
 class EmailIn(BaseModel):
@@ -46,6 +45,15 @@ class SenderCheckIn(BaseModel):
     employee_id: str = Field("", max_length=100)
 
 
+class AccountIn(BaseModel):
+    username: str = Field(..., min_length=3, max_length=64)
+    password: str = Field(..., min_length=12, max_length=256)
+
+
+class UserActionIn(BaseModel):
+    username: str = Field(..., min_length=3, max_length=64)
+
+
 @router.get("/ui", include_in_schema=False)
 def email_threat_ui():
     return FileResponse(UI_FILE, media_type="text/html")
@@ -64,40 +72,65 @@ def download_employee_directory_template():
                         filename="employee_directory_template.csv")
 
 
-def require_manager_employee_lookup_access(
-        credentials: Optional[HTTPBasicCredentials] = Depends(employee_lookup_security)) -> str:
-    """Allow only the one configured manager account to read directory records."""
-    username = os.getenv("SENTINELX_EMPLOYEE_LOOKUP_USERNAME", "")
-    password = os.getenv("SENTINELX_EMPLOYEE_LOOKUP_PASSWORD", "")
-    if not username or len(password) < 16:
-        raise HTTPException(
-            status_code=503,
-            detail="Manager-only employee lookup is not configured; set its username and a password of at least 16 characters.",
-        )
-    if credentials is None:
-        raise HTTPException(
-            status_code=401,
-            detail="Manager login is required to access employee details.",
-            headers={"WWW-Authenticate": "Basic"},
-        )
+def get_current_account(request: Request) -> dict:
+    return access_control.current_account(request)
 
-    username_matches = secrets.compare_digest(
-        credentials.username.encode("utf-8"), username.encode("utf-8"))
-    password_matches = secrets.compare_digest(
-        credentials.password.encode("utf-8"), password.encode("utf-8"))
-    if not (username_matches and password_matches):
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid manager username or password.",
-            headers={"WWW-Authenticate": "Basic"},
-        )
-    return "manager"
+
+def get_optional_account(request: Request) -> Optional[dict]:
+    if not request.cookies.get(access_control.SESSION_COOKIE):
+        return None
+    return access_control.current_account(request)
+
+
+@router.post("/auth/register", status_code=202)
+def register_account(payload: AccountIn):
+    return access_control.register(payload.username, payload.password)
+
+
+@router.post("/auth/login")
+def login_account(payload: AccountIn, request: Request, response: Response):
+    return access_control.login(
+        payload.username, payload.password, response,
+        secure_cookie=request.url.scheme == "https",
+    )
+
+
+@router.post("/auth/logout")
+def logout_account(request: Request, response: Response):
+    access_control.logout(request, response)
+    return {"status": "logged_out"}
+
+
+@router.get("/auth/me")
+def account_status(account: dict = Depends(get_current_account)):
+    return account
+
+
+@router.get("/auth/pending-users")
+def pending_users(account: dict = Depends(get_current_account)):
+    access_control.require_manager(account)
+    return {"users": access_control.list_pending_users()}
+
+
+@router.post("/auth/approve-user")
+def approve_user(payload: UserActionIn, account: dict = Depends(get_current_account)):
+    access_control.require_manager(account)
+    access_control.approve_user(payload.username)
+    return {"username": payload.username, "status": "approved"}
+
+
+@router.post("/auth/deny-user")
+def deny_user(payload: UserActionIn, account: dict = Depends(get_current_account)):
+    access_control.require_manager(account)
+    access_control.deny_user(payload.username)
+    return {"username": payload.username, "status": "denied"}
 
 
 @router.get("/employees/{employee_id}")
 def get_employee(employee_id: str,
-                 _authorized_role: str = Depends(require_manager_employee_lookup_access)):
-    """Look up an exact ID only after manager authentication and explicit opt-in."""
+                 response: Response,
+                 account: dict = Depends(get_current_account)):
+    """Return limited details to approved users and the complete row to the manager."""
     if os.getenv("SENTINELX_ENABLE_EMPLOYEE_LOOKUP", "").lower() != "true":
         raise HTTPException(status_code=404, detail="Employee lookup is not enabled.")
     if len(employee_id) > 100:
@@ -108,7 +141,13 @@ def get_employee(employee_id: str,
         if issue:
             raise HTTPException(status_code=422, detail=issue)
         raise HTTPException(status_code=404, detail="No unique employee record found for this ID.")
-    return {"source": "configured_authorized_directory", "employee": employee}
+    if account["role"] == "user":
+        employee = {key: value for key, value in employee.items()
+                    if key in {"employee_id", "department", "role", "status"}}
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    return {"source": "configured_authorized_directory", "access_role": account["role"],
+            "employee": employee}
 
 
 @router.post("/inspect-urls")
@@ -120,11 +159,16 @@ def inspect_urls(payload: UrlIn):
 
 
 @router.post("/inspect-sender")
-def inspect_sender(payload: SenderCheckIn):
+def inspect_sender(payload: SenderCheckIn, response: Response,
+                   account: dict = Depends(get_current_account)):
     """Check exact sender registration; return no directory records or names."""
+    # This endpoint can reveal whether a mailbox/employee ID pair exists, so it
+    # shares the same approved-account gate as employee record lookup.
     error = email_address_error(payload.sender, "Sender")
     if error:
         raise HTTPException(status_code=422, detail=error)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
     result = analyze_sender(payload.sender, employee_id=payload.employee_id)
     check = result["employee_directory"]
     if not check["configured"]:
@@ -142,7 +186,14 @@ def inspect_sender(payload: SenderCheckIn):
 
 
 @router.post("/analyze")
-def analyze(email: EmailIn, db=Depends(get_db)):
+def analyze(email: EmailIn, db=Depends(get_db),
+            account: Optional[dict] = Depends(get_optional_account)):
+    if (os.getenv("SENTINELX_EMPLOYEE_DIRECTORY", "").strip()
+            and account is None):
+        raise HTTPException(
+            status_code=401,
+            detail="Sign in to analyze messages against the configured employee directory.",
+        )
     raw_email = (email.raw_email or "").strip()
     subject = (email.subject or "").strip()
     body = (email.body or "").strip()
