@@ -334,38 +334,34 @@ class EmployeeDirectoryTests(unittest.TestCase):
                 get_employee("EMP001")
         self.assertEqual(context.exception.status_code, 404)
 
-    def test_http_employee_lookup_works_when_explicitly_enabled(self):
+    def test_http_employee_lookup_requires_manager_credentials(self):
         app = FastAPI()
         app.include_router(email_api_router)
         client = TestClient(app)
         env = {"SENTINELX_EMPLOYEE_DIRECTORY": str(self.directory),
                "SENTINELX_ENABLE_EMPLOYEE_LOOKUP": "true",
-               "SENTINELX_EMPLOYEE_LOOKUP_HOST_USERNAME": "local-host",
-               "SENTINELX_EMPLOYEE_LOOKUP_HOST_PASSWORD": "host-test-password-123",
-               "SENTINELX_EMPLOYEE_LOOKUP_MANAGER_USERNAME": "local-manager",
-               "SENTINELX_EMPLOYEE_LOOKUP_MANAGER_PASSWORD": "manager-test-password-456"}
+               "SENTINELX_EMPLOYEE_LOOKUP_USERNAME": "designated-manager",
+               "SENTINELX_EMPLOYEE_LOOKUP_PASSWORD": "manager-test-password-456"}
         with patch.dict("os.environ", env):
             denied = client.get("/api/email_threat/employees/EMP001")
             allowed = client.get("/api/email_threat/employees/EMP001",
-                                 auth=("local-manager", "manager-test-password-456"))
+                                 auth=("designated-manager", "manager-test-password-456"))
         client.close()
         self.assertEqual(denied.status_code, 401)
         self.assertEqual(allowed.status_code, 200)
         self.assertEqual(allowed.json()["employee"]["employee_id"], "EMP001")
 
-    def test_employee_lookup_rejects_non_host_and_non_manager_credentials(self):
+    def test_employee_lookup_rejects_every_non_manager_account(self):
         app = FastAPI()
         app.include_router(email_api_router)
         client = TestClient(app)
         env = {"SENTINELX_EMPLOYEE_DIRECTORY": str(self.directory),
                "SENTINELX_ENABLE_EMPLOYEE_LOOKUP": "true",
-               "SENTINELX_EMPLOYEE_LOOKUP_HOST_USERNAME": "local-host",
-               "SENTINELX_EMPLOYEE_LOOKUP_HOST_PASSWORD": "host-test-password-123",
-               "SENTINELX_EMPLOYEE_LOOKUP_MANAGER_USERNAME": "local-manager",
-               "SENTINELX_EMPLOYEE_LOOKUP_MANAGER_PASSWORD": "manager-test-password-456"}
+               "SENTINELX_EMPLOYEE_LOOKUP_USERNAME": "designated-manager",
+               "SENTINELX_EMPLOYEE_LOOKUP_PASSWORD": "manager-test-password-456"}
         with patch.dict("os.environ", env):
             denied = client.get("/api/email_threat/employees/EMP001",
-                                auth=("employee", "employee-password-123"))
+                                auth=("host", "host-password-1234567"))
         client.close()
         self.assertEqual(denied.status_code, 401)
         self.assertNotIn("employee", denied.json())
