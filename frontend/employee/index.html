@@ -221,7 +221,7 @@ body{font-family:'Segoe UI',sans-serif;background:#0a0e1a;color:#e2e8f0;min-heig
     <!-- RIGHT: Activity -->
     <div class="right-col">
       <div class="panel">
-      <div class="panel">
+      <div class="panel" id="alerts-panel" style="display:none;">
         <div class="panel-hdr">
           <div>
             <div class="panel-title">🚨 Recent Alerts</div>
@@ -296,6 +296,70 @@ body{font-family:'Segoe UI',sans-serif;background:#0a0e1a;color:#e2e8f0;min-heig
     </div>
   </div>
 
+  <!-- CEO only: Assign domain to manager -->
+  <div id="assign-domain-section" style="display:none;margin:0 32px 32px;">
+    <div class="panel">
+      <div class="panel-hdr">
+        <div>
+          <div class="panel-title">🔑 Assign Domain Access to Manager</div>
+          <div class="panel-sub">Grant a manager access to additional department data</div>
+        </div>
+      </div>
+      <div class="add-form">
+        <div class="add-form-grid">
+          <div class="form-group">
+            <label>Manager Employee ID</label>
+            <input type="text" id="assign-empid" placeholder="e.g. EMP002" autocomplete="off"/>
+          </div>
+          <div class="form-group">
+            <label>Domain to Assign</label>
+            <select id="assign-domain" style="width:100%;background:#0a0e1a;border:1px solid #1e293b;border-radius:8px;padding:10px 14px;color:#f1f5f9;font-size:13px;outline:none;">
+              <option value="sales">💼 Sales</option>
+              <option value="finance">💰 Finance</option>
+              <option value="hr">👥 HR</option>
+              <option value="management">🏢 Management</option>
+              <option value="purchases">📦 Purchases</option>
+              <option value="it">💻 IT</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn-add" style="background:linear-gradient(135deg,#1d4ed8,#3b82f6);" onclick="assignDomain()">🔑 Assign Domain</button>
+        <div class="form-success" id="assign-success"></div>
+        <div class="form-error" id="assign-error"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CEO only: Grant/revoke risk adjustment approval -->
+  <div id="risk-approval-section" style="display:none;margin:0 32px 32px;">
+    <div class="panel">
+      <div class="panel-hdr">
+        <div>
+          <div class="panel-title">✅ Risk Score Adjustment Approvals</div>
+          <div class="panel-sub">Grant managers permission to rollback employee risk scores</div>
+        </div>
+      </div>
+      <div class="add-form">
+        <div class="add-form-grid">
+          <div class="form-group">
+            <label>Manager Employee ID</label>
+            <input type="text" id="approval-empid" placeholder="e.g. EMP002" autocomplete="off"/>
+          </div>
+          <div class="form-group" style="display:flex;align-items:flex-end;gap:10px;">
+            <button class="btn-add" onclick="grantApproval()" style="flex:1;">✅ Grant</button>
+            <button class="btn-add" onclick="revokeApproval()" style="flex:1;background:linear-gradient(135deg,#7f1d1d,#ef4444);">&#x2716; Revoke</button>
+          </div>
+        </div>
+        <div class="form-success" id="approval-success"></div>
+        <div class="form-error" id="approval-error"></div>
+        <div style="margin-top:16px;">
+          <div style="font-size:11px;color:#475569;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Currently Approved Managers</div>
+          <div id="approvals-list" style="font-size:13px;color:#64748b;">Loading...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
 </div>
 
 <!-- MODAL -->
@@ -361,6 +425,8 @@ async function doLogout() {
   sessionStorage.removeItem('sentinelx_session');
   document.getElementById('dashboard').style.display = 'none';
   document.getElementById('team-section').style.display = 'none';
+  document.getElementById('assign-domain-section').style.display = 'none';
+  document.getElementById('risk-approval-section').style.display = 'none';
   document.getElementById('login-screen').style.display = 'flex';
   document.getElementById('inp-pw').value = '';
   showToast('Logged out successfully', 'ok');
@@ -402,29 +468,45 @@ function showDashboard() {
     document.getElementById('team-section').style.display = 'block';
     loadTeam();
   }
+  if (session.dlp_permission === 'restricted') {
+    document.getElementById('assign-domain-section').style.display = 'block';
+    document.getElementById('risk-approval-section').style.display = 'block';
+    loadApprovals();
+  }
 }
 
 // ── FILE BROWSER ─────────────────────────────────────────────────────────────
 function renderFileBrowser() {
   const files = session.authorized_files || [];
-  if (!files.length) {
+  const isCEO = session.dlp_permission === 'restricted';
+  const isMgr = session.dlp_permission === 'confidential';
+
+  // Managers: only show their own department domain by default
+  // CEO: show all domains
+  const filtered = files.filter(f => {
+    if (isCEO) return true;
+    if (isMgr) return f.domain === session.department.toLowerCase();
+    return true; // internal employees already only have their domain
+  });
+
+  if (!filtered.length) {
     document.getElementById('file-browser').innerHTML =
       '<div style="padding:40px;text-align:center;color:#334155;">No files authorized for your account.</div>';
     return;
   }
-  // Group by domain
   const byDomain = {};
-  files.forEach(f => { (byDomain[f.domain] = byDomain[f.domain]||[]).push(f); });
+  filtered.forEach(f => { (byDomain[f.domain] = byDomain[f.domain]||[]).push(f); });
 
   let html = '';
   for (const [domain, dfiles] of Object.entries(byDomain)) {
+    const visibleFiles = dfiles.filter(f => f.can_download);
+    if (!visibleFiles.length) continue;
     html += `<div class="domain-section">
       <div class="domain-label" style="color:${DOMAIN_COLORS[domain]||'#3b82f6'}">
         <span class="domain-icon">${DOMAIN_ICONS[domain]||'📄'}</span>
         ${domain.charAt(0).toUpperCase()+domain.slice(1)} Domain
       </div>`;
-    dfiles.forEach(f => {
-      if (!f.can_download) return;
+    visibleFiles.forEach(f => {
       html += `<div class="file-row">
         <div class="file-info">
           <div class="file-name">📄 ${f.file_name}</div>
@@ -440,7 +522,7 @@ function renderFileBrowser() {
     });
     html += '</div>';
   }
-  document.getElementById('file-browser').innerHTML = html;
+  document.getElementById('file-browser').innerHTML = html || '<div style="padding:40px;text-align:center;color:#334155;">No downloadable files.</div>';
 }
 
 // ── DOWNLOAD ─────────────────────────────────────────────────────────────────
@@ -517,10 +599,12 @@ async function refreshActivity() {
     const actR = await fetch(`${API}/dlp/session/activity?employee_id=${session.employee_id}`);
     const act = await actR.json();
     const alertEl = document.getElementById('alert-list');
-    if (!act.recent_alerts.length) {
+    const realAlerts = act.recent_alerts.filter(a => a.event_type !== 'normal_access');
+    document.getElementById('alerts-panel').style.display = realAlerts.length ? 'block' : 'none';
+    if (!realAlerts.length) {
       alertEl.innerHTML = '<div class="no-alerts">No alerts — all clear ✓</div>';
     } else {
-      alertEl.innerHTML = act.recent_alerts.map(a => `
+      alertEl.innerHTML = realAlerts.map(a => `
         <div class="alert-item sev-${a.severity}">
           <div style="flex:1">
             <div class="alert-type">${a.event_type.replace(/_/g,' ')}</div>
@@ -535,8 +619,21 @@ async function refreshActivity() {
 // ── TEAM (managers + CEO) ─────────────────────────────────────────────────────────────────
 async function loadTeam() {
   const r = await fetch(`${API}/dlp/team/${session.employee_id}`);
+  if (!r.ok) { document.getElementById('team-grid').innerHTML = '<div style="padding:20px;color:#475569;">Failed to load team.</div>'; return; }
   const members = await r.json();
   const isCEO = session.dlp_permission === 'restricted';
+
+  // Check if this manager has CEO approval to rollback risk
+  let canRollback = isCEO;
+  if (!isCEO) {
+    try {
+      const ar = await fetch(`${API}/dlp/risk/approvals/list?ceo_id=EMP001`);
+      if (ar.ok) {
+        const approvals = await ar.json();
+        canRollback = approvals.some(a => a.manager_id === session.employee_id);
+      }
+    } catch(e) {}
+  }
 
   document.getElementById('team-panel-title').textContent = isCEO ? '🏢 All Employees' : '👥 My Team';
   document.getElementById('team-panel-sub').textContent = isCEO
@@ -556,11 +653,14 @@ async function loadTeam() {
   const sevColor = {critical:'#ef4444',high:'#f97316',medium:'#facc15',low:'#4ade80'};
   const clColor  = {restricted:'#c084fc',confidential:'#f87171',internal:'#fb923c',public:'#4ade80'};
 
-  document.getElementById('team-grid').innerHTML = members.map(m => `
-    <div class="team-card">
+  document.getElementById('team-grid').innerHTML = members.map(m => {
+    const riskColor = m.current_risk_score >= 60 ? '#ef4444' : m.current_risk_score >= 30 ? '#f97316' : '#4ade80';
+    const clColor   = {restricted:'#c084fc',confidential:'#f87171',internal:'#fb923c',public:'#4ade80'};
+    return `
+    <div class="team-card" style="${m.risk_frozen ? 'border-color:#7f1d1d;' : ''}">
       <div class="team-card-top">
         <div>
-          <div class="team-name">${m.name}</div>
+          <div class="team-name">${m.name} ${m.risk_frozen ? '<span style="font-size:10px;color:#ef4444;">🔒 FROZEN</span>' : ''}</div>
           <div class="team-role">${m.role} · ${m.department}</div>
         </div>
         <span class="badge" style="background:#0a0e1a;color:${clColor[m.dlp_permission]||'#94a3b8'};border:1px solid ${clColor[m.dlp_permission]||'#334155'}">${m.dlp_permission}</span>
@@ -575,6 +675,15 @@ async function loadTeam() {
           <div class="team-stat-val" style="color:${m.alert_count>0?'#f87171':'#4ade80'}">${m.alert_count}</div>
           <div class="team-stat-lbl">Open alerts</div>
         </div>
+        <div class="team-stat">
+          <div class="team-stat-val" style="color:${riskColor}">${Math.round(m.current_risk_score)}</div>
+          <div class="team-stat-lbl">Risk score</div>
+        </div>
+      </div>
+      <div style="margin:10px 0 6px;">
+        <div style="height:5px;background:#1e293b;border-radius:3px;overflow:hidden;">
+          <div style="height:100%;width:${m.current_risk_score}%;background:${riskColor};border-radius:3px;transition:width 0.5s;"></div>
+        </div>
       </div>
       ${m.recent_alerts.length ? `
         <div class="team-alerts">
@@ -585,8 +694,13 @@ async function loadTeam() {
               <span class="badge badge-${a.severity}" style="font-size:10px;padding:1px 7px;">${a.severity}</span>
             </div>`).join('')}
         </div>` : '<div style="font-size:11px;color:#334155;margin-top:8px;">No alerts — all clear ✓</div>'}
-    </div>
-  `).join('');
+      ${canRollback ? `
+        <button onclick="rollbackRisk('${m.employee_id}')" style="margin-top:10px;width:100%;padding:7px;background:#1e293b;border:1px solid #334155;border-radius:7px;color:#94a3b8;font-size:12px;cursor:pointer;transition:all 0.2s;"
+          onmouseover="this.style.borderColor='#f97316';this.style.color='#fb923c'" onmouseout="this.style.borderColor='#334155';this.style.color='#94a3b8'">
+          ↩ Rollback Risk Score
+        </button>` : ''}
+    </div>`;
+  }).join('');
 }
 
 async function addMember() {
@@ -623,6 +737,95 @@ async function addMember() {
   } catch(e) {
     errEl.textContent = e.message; errEl.style.display = 'block';
   }
+}
+
+async function rollbackRisk(empId) {
+  const reason = prompt(`Reason for rolling back ${empId}'s risk score? (e.g. false positive)`);
+  if (reason === null) return;
+  try {
+    const r = await fetch(`${API}/dlp/risk/rollback`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ target_employee_id: empId, actor_id: session.employee_id, reason })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || 'Failed');
+    showToast(`✅ ${empId} risk rolled back: ${d.from_score.toFixed(0)} → ${d.to_score.toFixed(0)}`, 'ok');
+    loadTeam();
+  } catch(e) { showToast(e.message, 'err'); }
+}
+
+async function assignDomain() {
+  const emp_id = document.getElementById('assign-empid').value.trim().toUpperCase();
+  const domain = document.getElementById('assign-domain').value;
+  const errEl  = document.getElementById('assign-error');
+  const okEl   = document.getElementById('assign-success');
+  errEl.style.display = 'none'; okEl.style.display = 'none';
+
+  if (!emp_id) { errEl.textContent = 'Please enter a Manager Employee ID.'; errEl.style.display = 'block'; return; }
+
+  try {
+    const r = await fetch(`${API}/dlp/assign-domain?employee_id=${emp_id}&domain=${domain}&assigned_by=${session.employee_id}`, { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || 'Failed');
+    if (d.status === 'already_exists') {
+      errEl.textContent = `${emp_id} already has access to the ${domain} domain.`;
+      errEl.style.display = 'block';
+    } else {
+      okEl.textContent = `✅ ${emp_id} now has access to the ${domain} domain.`;
+      okEl.style.display = 'block';
+      document.getElementById('assign-empid').value = '';
+      loadTeam();
+    }
+  } catch(e) {
+    errEl.textContent = e.message; errEl.style.display = 'block';
+  }
+}
+
+async function loadApprovals() {
+  try {
+    const r = await fetch(`${API}/dlp/risk/approvals/list?ceo_id=${session.employee_id}`);
+    const list = await r.json();
+    const el = document.getElementById('approvals-list');
+    if (!list.length) { el.textContent = 'No managers approved yet.'; return; }
+    el.innerHTML = list.map(a =>
+      `<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #1e293b;">
+        <span style="font-family:monospace;color:#93c5fd;">${a.manager_id}</span>
+        <span style="color:#e2e8f0;">${a.manager_name}</span>
+        <span style="font-size:11px;color:#475569;">granted ${new Date(a.granted_at).toLocaleDateString()}</span>
+      </div>`).join('');
+  } catch(e) {}
+}
+
+async function grantApproval() {
+  const mgr_id = document.getElementById('approval-empid').value.trim().toUpperCase();
+  const errEl = document.getElementById('approval-error');
+  const okEl  = document.getElementById('approval-success');
+  errEl.style.display='none'; okEl.style.display='none';
+  if (!mgr_id) { errEl.textContent='Enter a Manager ID.'; errEl.style.display='block'; return; }
+  try {
+    const r = await fetch(`${API}/dlp/risk/grant-approval?manager_id=${mgr_id}&ceo_id=${session.employee_id}`, {method:'POST'});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail||'Failed');
+    okEl.textContent = d.status === 'already_approved' ? `${mgr_id} already has approval.` : `✅ ${mgr_id} can now adjust risk scores.`;
+    okEl.style.display='block';
+    loadApprovals(); loadTeam();
+  } catch(e) { errEl.textContent=e.message; errEl.style.display='block'; }
+}
+
+async function revokeApproval() {
+  const mgr_id = document.getElementById('approval-empid').value.trim().toUpperCase();
+  const errEl = document.getElementById('approval-error');
+  const okEl  = document.getElementById('approval-success');
+  errEl.style.display='none'; okEl.style.display='none';
+  if (!mgr_id) { errEl.textContent='Enter a Manager ID.'; errEl.style.display='block'; return; }
+  try {
+    const r = await fetch(`${API}/dlp/risk/revoke-approval?manager_id=${mgr_id}&ceo_id=${session.employee_id}`, {method:'POST'});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail||'Failed');
+    okEl.textContent = `❌ ${mgr_id} approval revoked.`;
+    okEl.style.display='block';
+    loadApprovals(); loadTeam();
+  } catch(e) { errEl.textContent=e.message; errEl.style.display='block'; }
 }
 
 // ── TOAST ────────────────────────────────────────────────────────────────────
