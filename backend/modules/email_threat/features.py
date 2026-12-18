@@ -58,42 +58,6 @@ def _lev(a: str, b: str) -> int:
     return prev[-1]
 
 
-def _typo_distance(a: str, b: str) -> int:
-    """Damerau-Levenshtein distance, counting adjacent transposition as one typo."""
-    a, b = a.casefold(), b.casefold()
-    rows, cols = len(a) + 1, len(b) + 1
-    distances = [[0] * cols for _ in range(rows)]
-    for i in range(rows):
-        distances[i][0] = i
-    for j in range(cols):
-        distances[0][j] = j
-    for i in range(1, rows):
-        for j in range(1, cols):
-            cost = 0 if a[i - 1] == b[j - 1] else 1
-            distances[i][j] = min(distances[i - 1][j] + 1,
-                                  distances[i][j - 1] + 1,
-                                  distances[i - 1][j - 1] + cost)
-            if (i > 1 and j > 1 and a[i - 1] == b[j - 2]
-                    and a[i - 2] == b[j - 1]):
-                distances[i][j] = min(distances[i][j], distances[i - 2][j - 2] + 1)
-    return distances[-1][-1]
-
-
-def _keyword_hits(text: str, keywords: list) -> tuple:
-    """Count exact keyword hits and likely one- or two-edit word variants."""
-    normalized = (text or "").casefold()
-    tokens = re.findall(r"[a-z0-9]+", normalized)
-    exact_hits = sum(keyword in normalized for keyword in keywords)
-    typo_hits = 0
-    for keyword in keywords:
-        if keyword in normalized or " " in keyword or len(keyword) < 5:
-            continue
-        max_edits = 2 if len(keyword) >= 8 else 1
-        if any(len(token) >= 5 and _typo_distance(keyword, token) <= max_edits for token in tokens):
-            typo_hits += 1
-    return min(exact_hits, 4), min(typo_hits, 4)
-
-
 _LEET = str.maketrans("013458$", "oleasbs")
 
 
@@ -252,17 +216,14 @@ def extract_features(sender="", subject="", body="", attachments=None, reply_to=
     all_r = [r for u in urls for r in u["reasons"]]
     has = lambda s: int(any(s in r for r in all_r))
     letters = [c for c in text if c.isalpha()]
-    urgency_hits, urgency_typos = _keyword_hits(low, URGENCY)
-    credential_hits, credential_typos = _keyword_hits(low, CREDENTIAL)
-    spam_hits, spam_typos = _keyword_hits(low, SPAM)
     f = {
         "n_urls": min(len(urls), 5),
         "has_ip_url": has("IP address"), "has_shortener": has("shortener"), "has_at_url": has("'@'"),
         "has_bad_tld": has("top-level"), "has_http_only": has("HTTP"), "has_punycode": has("punycode"),
         "deep_subdomain": has("subdomain"), "brand_in_url_mismatch": has("not "), "long_url": has("long URL"),
-        "urgency_hits": urgency_hits, "urgency_typo_hits": urgency_typos,
-        "credential_hits": credential_hits, "credential_typo_hits": credential_typos,
-        "spam_hits": spam_hits, "spam_typo_hits": spam_typos,
+        "urgency_hits": min(sum(k in low for k in URGENCY), 4),
+        "credential_hits": min(sum(k in low for k in CREDENTIAL), 4),
+        "spam_hits": min(sum(k in low for k in SPAM), 4),
         "exclaims": min(text.count("!"), 5),
         "caps_ratio": round(sum(c.isupper() for c in letters) / len(letters), 3) if letters else 0.0,
         **snd["flags"],
