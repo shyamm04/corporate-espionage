@@ -6,9 +6,9 @@ from unittest.mock import MagicMock, patch
 from PIL import Image
 
 from modules.email_threat.api import EmailIn, UrlIn, analyze, inspect_urls
-from modules.email_threat.features import analyze_sender, analyze_urls, email_address_error
+from modules.email_threat.features import analyze_sender, analyze_urls, email_address_error, extract_features
 from modules.email_threat.image_scan import scan_images
-from modules.email_threat.service import _threat_type
+from modules.email_threat.service import _threat_type, analyze_email
 
 
 class EmailAddressValidationTests(unittest.TestCase):
@@ -168,6 +168,20 @@ class ThreatCategoryTests(unittest.TestCase):
             "spam_hits": 0,
         }
         self.assertEqual(_threat_type("legitimate", features, False), ["No known threat indicators"])
+
+
+class TypoAwareDetectionTests(unittest.TestCase):
+    def test_detects_misspelled_promotional_keywords(self):
+        features = extract_features(subject="Free przie congratulaationsx", body="")["features"]
+        self.assertGreaterEqual(features["spam_hits"], 1)
+        self.assertGreaterEqual(features["spam_typo_hits"], 2)
+
+    def test_typo_signal_contributes_to_threat_score(self):
+        with patch("modules.email_threat.service.predict_proba", return_value=[0.99, 0.01, 0.0]):
+            result = analyze_email(subject="Free przie", body="Claim this offer")
+        self.assertEqual(result["verdict"], "suspicious")
+        self.assertGreaterEqual(result["threat_risk_percent"], 55)
+        self.assertTrue(any("misspelled promotional" in reason for reason in result["explanation"]))
 
 
 if __name__ == "__main__":

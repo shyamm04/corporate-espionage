@@ -51,7 +51,7 @@ def analyze_email(sender="", subject="", body="", attachments=None, reply_to="",
     spoofed = bool(f["lookalike_domain"] or f["display_name_brand_mismatch"] or
                    f.get("trusted_identity_impersonation", 0))
     strong_phishing_signal = bool(f["credential_hits"] and (bad_urls or spoofed))
-    spam_signal = f["spam_hits"] >= 2
+    spam_signal = f["spam_hits"] >= 2 or (f.get("spam_typo_hits", 0) >= 1 and f["spam_hits"] >= 1)
     other_threat_signal = bool(bad_urls or ex["attachments"]["notes"] or spoofed or
                                f["reply_to_mismatch"] or spam_signal)
     label = ("phishing" if strong_phishing_signal or model_label == "phishing" else
@@ -69,6 +69,12 @@ def analyze_email(sender="", subject="", body="", attachments=None, reply_to="",
         reasons.append("Requests credentials / account verification")
     if f["spam_hits"]:
         reasons.append("Spam-style promotional wording")
+    if f.get("spam_typo_hits", 0):
+        reasons.append("Possible misspelled promotional keyword detected")
+    if f.get("urgency_typo_hits", 0):
+        reasons.append("Possible misspelled urgency keyword detected")
+    if f.get("credential_typo_hits", 0):
+        reasons.append("Possible misspelled credential/account keyword detected")
     for u in bad_urls:
         reasons.append(f"Suspicious URL {u['url']}: " + "; ".join(u["reasons"]))
     reasons += ex["sender"]["notes"] + ex["attachments"]["notes"]
@@ -86,6 +92,7 @@ def analyze_email(sender="", subject="", body="", attachments=None, reply_to="",
         "verdict": label, "model_verdict": model_label,
         "rule_override": label != model_label,
         "confidence": round(probs[idx] * 100, 1), "risk_score": risk,
+        "threat_risk_percent": risk,
         "probabilities": {LABELS[i]: round(probs[i] * 100, 1) for i in range(3)},
         "threat": threat, "threat_types": threat_types,
         "suspicious_url": "Detected" if bad_urls else "Not detected",
