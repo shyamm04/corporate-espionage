@@ -5,3 +5,8 @@ __pycache__/
 .venv/
 venv/
 node_modules/
+employee_records*.xlsx
+sentinelx_email_alerts.db
+employee_access.db
+employee_access.db-shm
+employee_access.db-wal
