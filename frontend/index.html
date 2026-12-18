@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SentinelX — Security Operations Center</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;}
+    body{font-family:'Segoe UI',sans-serif;background:#0a0e1a;color:#e2e8f0;min-height:100vh;}
+
+    .header{background:linear-gradient(135deg,#0f172a,#1e293b);border-bottom:1px solid #1e40af;padding:20px 32px;display:flex;align-items:center;justify-content:space-between;}
+    .header-left{display:flex;align-items:center;gap:16px;}
+    .logo{width:46px;height:46px;background:linear-gradient(135deg,#3b82f6,#1d4ed8);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;}
+    .header h1{font-size:22px;font-weight:700;color:#f1f5f9;}
+    .header p{font-size:13px;color:#64748b;margin-top:2px;}
+    .live-badge{display:flex;align-items:center;gap:8px;background:#052e16;border:1px solid #166534;padding:6px 14px;border-radius:20px;font-size:13px;color:#4ade80;}
+    .live-dot{width:8px;height:8px;background:#4ade80;border-radius:50%;animation:pulse 2s infinite;}
+    @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.3;}}
+
+    .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;padding:24px 32px;}
+    .stat-card{background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:20px;transition:border-color 0.2s;cursor:default;}
+    .stat-card:hover{border-color:#3b82f6;}
+    .stat-label{font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:1px;}
+    .stat-value{font-size:34px;font-weight:700;margin:8px 0 4px;}
+    .stat-sub{font-size:11px;color:#475569;}
+    .c-blue{color:#60a5fa;} .c-red{color:#f87171;} .c-orange{color:#fb923c;} .c-yellow{color:#facc15;} .c-green{color:#4ade80;}
+
+    .main{display:grid;grid-template-columns:1fr 360px;gap:20px;padding:0 32px 32px;}
+
+    .panel{background:#0f172a;border:1px solid #1e293b;border-radius:12px;overflow:hidden;}
+    .panel-hdr{padding:16px 20px;border-bottom:1px solid #1e293b;display:flex;align-items:center;justify-content:space-between;}
+    .panel-title{font-size:15px;font-weight:600;color:#f1f5f9;}
+    .panel-sub{font-size:12px;color:#475569;margin-top:2px;}
+
+    table{width:100%;border-collapse:collapse;}
+    th{padding:11px 16px;text-align:left;font-size:11px;color:#475569;text-transform:uppercase;letter-spacing:0.5px;border-bottom:1px solid #1e293b;background:#0a0e1a;}
+    td{padding:13px 16px;border-bottom:1px solid #0f172a;font-size:13px;}
+    tr:hover td{background:#1e293b;}
+    tr:last-child td{border-bottom:none;}
+    .table-wrap{max-height:420px;overflow-y:auto;}
+    .table-wrap::-webkit-scrollbar{width:4px;}
+    .table-wrap::-webkit-scrollbar-thumb{background:#334155;border-radius:2px;}
+
+    .badge{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;}
+    .badge-critical{background:#450a0a;color:#f87171;border:1px solid #7f1d1d;}
+    .badge-high{background:#431407;color:#fb923c;border:1px solid #7c2d12;}
+    .badge-medium{background:#422006;color:#facc15;border:1px solid #713f12;}
+    .badge-low{background:#052e16;color:#4ade80;border:1px solid #166534;}
+    .badge-module{display:inline-block;padding:2px 9px;border-radius:12px;font-size:11px;font-weight:600;}
+    .mod-dlp{background:#1e3a5f;color:#60a5fa;}
+    .mod-email{background:#2e1065;color:#c084fc;}
+    .mod-network{background:#052e16;color:#4ade80;}
+    .mod-ueba{background:#431407;color:#fb923c;}
+
+    .status-badge{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;}
+    .status-open{background:#1e3a5f;color:#60a5fa;}
+    .status-under_investigation{background:#3b1f00;color:#fb923c;}
+    .status-resolved{background:#052e16;color:#4ade80;}
+
+    .emp-id{font-family:monospace;color:#93c5fd;font-size:12px;}
+
+    /* Right column */
+    .right-col{display:flex;flex-direction:column;gap:16px;}
+
+    /* Module cards */
+    .modules-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px 20px;}
+    .mod-card{background:#0a0e1a;border:1px solid #1e293b;border-radius:10px;padding:16px;text-decoration:none;transition:border-color 0.2s,transform 0.15s;display:block;}
+    .mod-card:hover{border-color:#3b82f6;transform:translateY(-2px);}
+    .mod-card-icon{font-size:24px;margin-bottom:8px;}
+    .mod-card-name{font-size:13px;font-weight:600;color:#f1f5f9;margin-bottom:4px;}
+    .mod-card-desc{font-size:11px;color:#475569;line-height:1.4;}
+    .mod-card-stat{font-size:20px;font-weight:700;margin-top:8px;}
+
+    /* Risk leaderboard */
+    .risk-list{padding:0 20px 16px;}
+    .risk-item{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #1e293b;}
+    .risk-item:last-child{border-bottom:none;}
+    .risk-rank{font-size:12px;color:#475569;width:20px;text-align:center;}
+    .risk-emp{flex:1;}
+    .risk-name{font-size:13px;color:#e2e8f0;font-weight:500;}
+    .risk-role{font-size:11px;color:#475569;}
+    .risk-bar-wrap{width:80px;}
+    .risk-bar{height:6px;background:#1e293b;border-radius:3px;overflow:hidden;}
+    .risk-fill{height:100%;border-radius:3px;}
+    .risk-score{font-size:13px;font-weight:700;width:36px;text-align:right;}
+
+    /* Timeline */
+    .timeline{padding:0 20px 16px;}
+    .tl-item{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid #1e293b;font-size:12px;}
+    .tl-item:last-child{border-bottom:none;}
+    .tl-dot{width:8px;height:8px;border-radius:50%;margin-top:4px;flex-shrink:0;}
+    .tl-time{color:#475569;white-space:nowrap;min-width:70px;}
+    .tl-text{color:#cbd5e1;line-height:1.5;}
+
+    .loading{text-align:center;padding:32px;color:#475569;}
+
+    /* Filter bar */
+    .filter-bar{display:flex;gap:8px;padding:12px 20px;border-bottom:1px solid #1e293b;flex-wrap:wrap;}
+    .filter-btn{padding:5px 14px;border-radius:20px;border:1px solid #1e293b;background:#0a0e1a;color:#64748b;font-size:12px;cursor:pointer;transition:all 0.2s;}
+    .filter-btn:hover,.filter-btn.active{background:#1e3a5f;border-color:#3b82f6;color:#60a5fa;}
+    .filter-btn.active-critical{background:#450a0a;border-color:#7f1d1d;color:#f87171;}
+    .filter-btn.active-high{background:#431407;border-color:#7c2d12;color:#fb923c;}
+
+    /* Severity chart */
+    .sev-chart{padding:16px 20px;}
+    .sev-row{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+    .sev-label{font-size:12px;color:#94a3b8;width:60px;}
+    .sev-bar-bg{flex:1;height:8px;background:#1e293b;border-radius:4px;overflow:hidden;}
+    .sev-bar-fill{height:100%;border-radius:4px;transition:width 0.6s;}
+    .sev-count{font-size:12px;font-weight:600;width:28px;text-align:right;}
+
+    /* Nav tabs */
+    .nav-tabs{display:flex;gap:4px;padding:0 32px;border-bottom:1px solid #1e293b;background:#0f172a;}
+    .nav-tab{padding:12px 20px;font-size:13px;color:#64748b;cursor:pointer;border-bottom:2px solid transparent;transition:all 0.2s;}
+    .nav-tab:hover{color:#94a3b8;}
+    .nav-tab.active{color:#60a5fa;border-bottom-color:#3b82f6;}
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <div class="logo">🛡️</div>
+    <div>
+      <h1>SentinelX — Security Operations Center</h1>
+      <p>AI-Powered Corporate Security Intelligence · Unified Dashboard</p>
+    </div>
+  </div>
+  <div class="live-badge">
+    <div class="live-dot"></div>
+    LIVE MONITORING
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="stats">
+  <div class="stat-card">
+    <div class="stat-label">Total Alerts</div>
+    <div class="stat-value c-blue" id="s-total">—</div>
+    <div class="stat-sub">All modules</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Critical</div>
+    <div class="stat-value c-red" id="s-critical">—</div>
+    <div class="stat-sub">Immediate action</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">High</div>
+    <div class="stat-value c-orange" id="s-high">—</div>
+    <div class="stat-sub">Investigate soon</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Open</div>
+    <div class="stat-value c-yellow" id="s-open">—</div>
+    <div class="stat-sub">Awaiting review</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Resolved</div>
+    <div class="stat-value c-green" id="s-resolved">—</div>
+    <div class="stat-sub">Closed incidents</div>
+  </div>
+</div>
+
+<!-- Nav tabs -->
+<div class="nav-tabs">
+  <div class="nav-tab active" onclick="setTab('all',this)">All Alerts</div>
+  <div class="nav-tab" onclick="setTab('dlp',this)">🔒 DLP</div>
+  <div class="nav-tab" onclick="setTab('email_threat',this)">📧 Email Threat</div>
+  <div class="nav-tab" onclick="setTab('network_ids',this)">🌐 Network IDS</div>
+  <div class="nav-tab" onclick="setTab('ueba',this)">👤 UEBA</div>
+</div>
+
+<!-- Main -->
+<div class="main" style="margin-top:20px;">
+
+  <!-- Left: Alerts table -->
+  <div>
+    <div class="panel">
+      <div class="panel-hdr">
+        <div>
+          <div class="panel-title">Security Alerts</div>
+          <div class="panel-sub" id="alert-count-sub">Loading...</div>
+        </div>
+      </div>
+      <div class="filter-bar">
+        <button class="filter-btn active" id="f-all" onclick="setSeverity('all')">All</button>
+        <button class="filter-btn" id="f-critical" onclick="setSeverity('critical')">Critical</button>
+        <button class="filter-btn" id="f-high" onclick="setSeverity('high')">High</button>
+        <button class="filter-btn" id="f-medium" onclick="setSeverity('medium')">Medium</button>
+        <button class="filter-btn" id="f-low" onclick="setSeverity('low')">Low</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Employee</th>
+              <th>Module</th>
+              <th>Event</th>
+              <th>Severity</th>
+              <th>Score</th>
+              <th>Status</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody id="alerts-body">
+            <tr><td colspan="8" class="loading">Loading alerts...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right column -->
+  <div class="right-col">
+
+    <!-- Module quick-links -->
+    <div class="panel">
+      <div class="panel-hdr">
+        <div>
+          <div class="panel-title">Module Dashboards</div>
+          <div class="panel-sub">Open dedicated views</div>
+        </div>
+      </div>
+      <div class="modules-grid">
+        <a class="mod-card" href="dlp/index.html">
+          <div class="mod-card-icon">🔒</div>
+          <div class="mod-card-name">DLP</div>
+          <div class="mod-card-desc">Data Loss Prevention</div>
+          <div class="mod-card-stat c-blue" id="mc-dlp">—</div>
+        </a>
+        <a class="mod-card" href="#" style="opacity:0.45;pointer-events:none;">
+          <div class="mod-card-icon">📧</div>
+          <div class="mod-card-name">Email Threat</div>
+          <div class="mod-card-desc">Phishing detection</div>
+          <div class="mod-card-stat c-orange" id="mc-email">—</div>
+        </a>
+        <a class="mod-card" href="#" style="opacity:0.45;pointer-events:none;">
+          <div class="mod-card-icon">🌐</div>
+          <div class="mod-card-name">Network IDS</div>
+          <div class="mod-card-desc">Intrusion detection</div>
+          <div class="mod-card-stat c-green" id="mc-network">—</div>
+        </a>
+        <a class="mod-card" href="#" style="opacity:0.45;pointer-events:none;">
+          <div class="mod-card-icon">👤</div>
+          <div class="mod-card-name">UEBA</div>
+          <div class="mod-card-desc">Insider threat analytics</div>
+          <div class="mod-card-stat c-yellow" id="mc-ueba">—</div>
+        </a>
+      </div>
+      <div style="padding:0 20px 16px;">
+        <a href="employee/index.html" style="display:block;text-align:center;padding:10px;background:#1e293b;border-radius:8px;color:#94a3b8;font-size:13px;text-decoration:none;transition:background 0.2s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='#1e293b'">
+          👤 Employee Portal →
+        </a>
+      </div>
+    </div>
+
+    <!-- Severity breakdown -->
+    <div class="panel">
+      <div class="panel-hdr">
+        <div class="panel-title">Severity Breakdown</div>
+      </div>
+      <div class="sev-chart" id="sev-chart">
+        <div class="loading">Loading...</div>
+      </div>
+    </div>
+
+    <!-- Top risk employees -->
+    <div class="panel">
+      <div class="panel-hdr">
+        <div>
+          <div class="panel-title">Top Risk Employees</div>
+          <div class="panel-sub">By alert count & severity</div>
+        </div>
+      </div>
+      <div class="risk-list" id="risk-list">
+        <div class="loading">Loading...</div>
+      </div>
+    </div>
+
+    <!-- Recent activity timeline -->
+    <div class="panel">
+      <div class="panel-hdr">
+        <div class="panel-title">Recent Activity</div>
+      </div>
+      <div class="timeline" id="timeline">
+        <div class="loading">Loading...</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:8000';
+let allAlerts = [];
+let activeTab = 'all';
+let activeSev = 'all';
+
+// ── Fetch all alerts (only DLP is live; others stubbed) ──────────────────────
+async function loadAlerts() {
+  try {
+    const r = await fetch(`${API}/dlp/alerts`);
+    const dlp = await r.json();
+    allAlerts = dlp;
+  } catch(e) {
+    allAlerts = [];
+  }
+  renderAlerts();
+  renderStats();
+  renderSevChart();
+  renderRiskList();
+  renderTimeline();
+}
+
+function filtered() {
+  return allAlerts.filter(a => {
+    const tabOk = activeTab === 'all' || a.module === activeTab;
+    const sevOk = activeSev === 'all' || a.severity === activeSev;
+    return tabOk && sevOk;
+  });
+}
+
+function setTab(tab, el) {
+  activeTab = tab;
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  renderAlerts();
+}
+
+function setSeverity(sev) {
+  activeSev = sev;
+  document.querySelectorAll('.filter-btn').forEach(b => {
+    b.classList.remove('active','active-critical','active-high');
+  });
+  const btn = document.getElementById('f-' + sev);
+  if (btn) {
+    if (sev === 'critical') btn.classList.add('active-critical');
+    else if (sev === 'high') btn.classList.add('active-high');
+    else btn.classList.add('active');
+  }
+  renderAlerts();
+}
+
+function renderAlerts() {
+  const rows = filtered();
+  const sub = document.getElementById('alert-count-sub');
+  sub.textContent = `${rows.length} alert${rows.length !== 1 ? 's' : ''} shown`;
+
+  if (!rows.length) {
+    document.getElementById('alerts-body').innerHTML =
+      '<tr><td colspan="8" class="loading">No alerts match the current filter</td></tr>';
+    return;
+  }
+
+  const sorted = [...rows].sort((a,b) => new Date(b.timestamp) - new Date(a.timestamp));
+  document.getElementById('alerts-body').innerHTML = sorted.map(a => `
+    <tr>
+      <td style="color:#475569;font-size:12px">#${a.id}</td>
+      <td><span class="emp-id">${a.employee_id}</span></td>
+      <td><span class="badge-module mod-${a.module}">${a.module.replace('_',' ')}</span></td>
+      <td style="color:#cbd5e1;font-size:12px">${(a.event_type||'').replace(/_/g,' ')}</td>
+      <td><span class="badge badge-${a.severity}">${a.severity}</span></td>
+      <td style="color:#94a3b8">${a.risk_score}</td>
+      <td><span class="status-badge status-${a.status}">${(a.status||'').replace(/_/g,' ')}</span></td>
+      <td style="color:#475569;font-size:11px">${fmtTime(a.timestamp)}</td>
+    </tr>
+  `).join('');
+}
+
+function renderStats() {
+  const a = allAlerts;
+  document.getElementById('s-total').textContent    = a.length;
+  document.getElementById('s-critical').textContent = a.filter(x=>x.severity==='critical').length;
+  document.getElementById('s-high').textContent     = a.filter(x=>x.severity==='high').length;
+  document.getElementById('s-open').textContent     = a.filter(x=>x.status==='open').length;
+  document.getElementById('s-resolved').textContent = a.filter(x=>x.status==='resolved').length;
+
+  // Module counts
+  const byMod = {};
+  a.forEach(x => { byMod[x.module] = (byMod[x.module]||0)+1; });
+  document.getElementById('mc-dlp').textContent     = (byMod['dlp']||0) + ' alerts';
+  document.getElementById('mc-email').textContent   = (byMod['email_threat']||0) + ' alerts';
+  document.getElementById('mc-network').textContent = (byMod['network_ids']||0) + ' alerts';
+  document.getElementById('mc-ueba').textContent    = (byMod['ueba']||0) + ' alerts';
+}
+
+function renderSevChart() {
+  const counts = {critical:0,high:0,medium:0,low:0};
+  allAlerts.forEach(a => { if(counts[a.severity]!==undefined) counts[a.severity]++; });
+  const max = Math.max(...Object.values(counts), 1);
+  const colors = {critical:'#ef4444',high:'#f97316',medium:'#facc15',low:'#4ade80'};
+  document.getElementById('sev-chart').innerHTML = Object.entries(counts).map(([sev,cnt]) => `
+    <div class="sev-row">
+      <div class="sev-label">${sev.charAt(0).toUpperCase()+sev.slice(1)}</div>
+      <div class="sev-bar-bg">
+        <div class="sev-bar-fill" style="width:${(cnt/max)*100}%;background:${colors[sev]}"></div>
+      </div>
+      <div class="sev-count" style="color:${colors[sev]}">${cnt}</div>
+    </div>
+  `).join('');
+}
+
+function renderRiskList() {
+  const empMap = {};
+  allAlerts.forEach(a => {
+    if (!empMap[a.employee_id]) empMap[a.employee_id] = {score:0, count:0};
+    empMap[a.employee_id].score = Math.max(empMap[a.employee_id].score, a.risk_score||0);
+    empMap[a.employee_id].count++;
+  });
+  const sorted = Object.entries(empMap).sort((a,b)=>b[1].score-a[1].score).slice(0,5);
+  if (!sorted.length) {
+    document.getElementById('risk-list').innerHTML = '<div style="padding:16px;color:#475569;font-size:13px;text-align:center;">No data</div>';
+    return;
+  }
+  const maxScore = sorted[0][1].score || 1;
+  document.getElementById('risk-list').innerHTML = sorted.map(([emp, d], i) => {
+    const color = d.score>=80?'#ef4444':d.score>=50?'#f97316':'#facc15';
+    return `<div class="risk-item">
+      <div class="risk-rank">${i+1}</div>
+      <div class="risk-emp">
+        <div class="risk-name" style="font-family:monospace;color:#93c5fd">${emp}</div>
+        <div class="risk-role">${d.count} alert${d.count!==1?'s':''}</div>
+      </div>
+      <div class="risk-bar-wrap">
+        <div class="risk-bar">
+          <div class="risk-fill" style="width:${(d.score/maxScore)*100}%;background:${color}"></div>
+        </div>
+      </div>
+      <div class="risk-score" style="color:${color}">${Math.round(d.score)}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderTimeline() {
+  const recent = [...allAlerts]
+    .sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp))
+    .slice(0,8);
+  if (!recent.length) {
+    document.getElementById('timeline').innerHTML = '<div style="padding:16px;color:#475569;font-size:13px;text-align:center;">No activity</div>';
+    return;
+  }
+  const dotColors = {critical:'#ef4444',high:'#f97316',medium:'#facc15',low:'#4ade80'};
+  document.getElementById('timeline').innerHTML = recent.map(a => `
+    <div class="tl-item">
+      <div class="tl-dot" style="background:${dotColors[a.severity]||'#475569'}"></div>
+      <div class="tl-time">${fmtTime(a.timestamp)}</div>
+      <div class="tl-text">
+        <span style="color:#93c5fd">${a.employee_id}</span>
+        — ${(a.event_type||'').replace(/_/g,' ')}
+        <span style="color:#475569"> · ${a.module}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function fmtTime(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts);
+  const now = new Date();
+  const diff = Math.floor((now - d) / 1000);
+  if (diff < 60) return `${diff}s ago`;
+  if (diff < 3600) return `${Math.floor(diff/60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff/3600)}h ago`;
+  return d.toLocaleDateString();
+}
+
+loadAlerts();
+setInterval(loadAlerts, 30000);
+</script>
+</body>
+</html>

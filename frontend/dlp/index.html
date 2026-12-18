@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SentinelX — DLP Module</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0a0e1a;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    .header {
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      border-bottom: 1px solid #1e40af;
+      padding: 20px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .header-left { display: flex; align-items: center; gap: 16px; }
+    .logo {
+      width: 42px; height: 42px;
+      background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+    }
+    .header h1 { font-size: 22px; font-weight: 700; color: #f1f5f9; }
+    .header p  { font-size: 13px; color: #64748b; margin-top: 2px; }
+    .live-badge {
+      display: flex; align-items: center; gap: 8px;
+      background: #052e16; border: 1px solid #166534;
+      padding: 6px 14px; border-radius: 20px; font-size: 13px; color: #4ade80;
+    }
+    .live-dot {
+      width: 8px; height: 8px; background: #4ade80;
+      border-radius: 50%; animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; } 50% { opacity: 0.3; }
+    }
+
+    /* ── Stats ── */
+    .stats {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 16px; padding: 24px 32px;
+    }
+    .stat-card {
+      background: #0f172a; border: 1px solid #1e293b;
+      border-radius: 12px; padding: 20px;
+      transition: border-color 0.2s;
+    }
+    .stat-card:hover { border-color: #3b82f6; }
+    .stat-label { font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 1px; }
+    .stat-value { font-size: 36px; font-weight: 700; margin: 8px 0 4px; }
+    .stat-sub   { font-size: 12px; color: #475569; }
+    .color-blue     { color: #60a5fa; }
+    .color-red      { color: #f87171; }
+    .color-orange   { color: #fb923c; }
+    .color-yellow   { color: #facc15; }
+
+    /* ── Main layout ── */
+    .main { display: grid; grid-template-columns: 1fr 380px; gap: 20px; padding: 0 32px 32px; }
+
+    /* ── Alerts table ── */
+    .panel {
+      background: #0f172a; border: 1px solid #1e293b;
+      border-radius: 12px; overflow: hidden;
+    }
+    .panel-header {
+      padding: 16px 20px; border-bottom: 1px solid #1e293b;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .panel-title { font-size: 15px; font-weight: 600; color: #f1f5f9; }
+    .panel-sub   { font-size: 12px; color: #475569; margin-top: 2px; }
+
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      padding: 12px 16px; text-align: left;
+      font-size: 11px; color: #475569; text-transform: uppercase;
+      letter-spacing: 0.5px; border-bottom: 1px solid #1e293b;
+      background: #0a0e1a;
+    }
+    td { padding: 14px 16px; border-bottom: 1px solid #0f172a; font-size: 13px; }
+    tr:hover td { background: #1e293b; cursor: pointer; }
+    tr:last-child td { border-bottom: none; }
+
+    .badge {
+      display: inline-block; padding: 3px 10px;
+      border-radius: 20px; font-size: 11px; font-weight: 600;
+    }
+    .badge-critical { background: #450a0a; color: #f87171; border: 1px solid #7f1d1d; }
+    .badge-high     { background: #431407; color: #fb923c; border: 1px solid #7c2d12; }
+    .badge-medium   { background: #422006; color: #facc15; border: 1px solid #713f12; }
+    .badge-low      { background: #052e16; color: #4ade80; border: 1px solid #166534; }
+
+    .status-badge {
+      display: inline-block; padding: 3px 10px;
+      border-radius: 20px; font-size: 11px;
+    }
+    .status-open            { background: #1e3a5f; color: #60a5fa; }
+    .status-under_investigation { background: #3b1f00; color: #fb923c; }
+    .status-resolved        { background: #052e16; color: #4ade80; }
+
+    .emp-id { font-family: monospace; color: #93c5fd; font-size: 12px; }
+    .event-type { color: #cbd5e1; font-size: 12px; }
+
+    /* ── Right panel ── */
+    .right-panel { display: flex; flex-direction: column; gap: 16px; }
+
+    /* ── Explain card ── */
+    .explain-card { padding: 20px; }
+    .explain-empty {
+      text-align: center; padding: 40px 20px; color: #475569;
+    }
+    .explain-empty .icon { font-size: 32px; margin-bottom: 12px; }
+    .explain-title { font-size: 14px; font-weight: 600; color: #f1f5f9; margin-bottom: 4px; }
+    .explain-meta  { font-size: 12px; color: #64748b; margin-bottom: 16px; }
+
+    .score-bar-wrap { margin-bottom: 16px; }
+    .score-label { display: flex; justify-content: space-between; font-size: 12px; color: #94a3b8; margin-bottom: 6px; }
+    .score-bar { height: 8px; background: #1e293b; border-radius: 4px; overflow: hidden; }
+    .score-fill { height: 100%; border-radius: 4px; transition: width 0.5s; }
+
+    .flags-wrap { margin-bottom: 16px; }
+    .flags-title { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+    .flag-chip {
+      display: inline-block; margin: 3px 4px 3px 0;
+      padding: 3px 10px; border-radius: 20px;
+      font-size: 11px; background: #1e293b; color: #94a3b8;
+      border: 1px solid #334155;
+    }
+
+    .reasons-wrap { margin-bottom: 16px; }
+    .reason-item {
+      display: flex; gap: 10px; margin-bottom: 10px;
+      padding: 10px; background: #0a0e1a; border-radius: 8px;
+      border-left: 3px solid #ef4444;
+    }
+    .reason-icon { font-size: 14px; flex-shrink: 0; margin-top: 1px; }
+    .reason-text { font-size: 12px; color: #cbd5e1; line-height: 1.5; }
+
+    .rec-item {
+      display: flex; gap: 10px; margin-bottom: 8px;
+      padding: 10px; background: #0a0e1a; border-radius: 8px;
+      border-left: 3px solid #22c55e;
+    }
+    .rec-text { font-size: 12px; color: #86efac; line-height: 1.5; }
+
+    .section-title {
+      font-size: 11px; color: #64748b;
+      text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;
+    }
+
+    /* ── Status buttons ── */
+    .status-buttons { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+    .btn {
+      padding: 7px 14px; border-radius: 8px; border: none;
+      font-size: 12px; font-weight: 600; cursor: pointer; transition: opacity 0.2s;
+    }
+    .btn:hover { opacity: 0.8; }
+    .btn-investigate { background: #1d4ed8; color: #fff; }
+    .btn-resolve     { background: #166534; color: #fff; }
+    .btn-reopen      { background: #374151; color: #d1d5db; }
+
+    /* ── Domains panel ── */
+    .domain-list { padding: 16px 20px; }
+    .domain-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 0; border-bottom: 1px solid #1e293b; font-size: 13px;
+    }
+    .domain-item:last-child { border-bottom: none; }
+    .domain-name { color: #93c5fd; font-weight: 500; }
+    .domain-by   { font-size: 11px; color: #475569; }
+
+    /* ── Loading ── */
+    .loading { text-align: center; padding: 40px; color: #475569; }
+
+    /* ── Scrollable table ── */
+    .table-wrap { max-height: 480px; overflow-y: auto; }
+    .table-wrap::-webkit-scrollbar { width: 4px; }
+    .table-wrap::-webkit-scrollbar-track { background: #0a0e1a; }
+    .table-wrap::-webkit-scrollbar-thumb { background: #334155; border-radius: 2px; }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-left">
+    <div class="logo">🛡️</div>
+    <div>
+      <h1>SentinelX — Data Loss Prevention</h1>
+      <p>Confidential data protection · Member 1 Module</p>
+    </div>
+  </div>
+  <div class="live-badge">
+    <div class="live-dot"></div>
+    LIVE MONITORING
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="stats">
+  <div class="stat-card">
+    <div class="stat-label">Total Alerts</div>
+    <div class="stat-value color-blue" id="stat-total">—</div>
+    <div class="stat-sub">All DLP incidents</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Critical</div>
+    <div class="stat-value color-red" id="stat-critical">—</div>
+    <div class="stat-sub">Immediate action required</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">High</div>
+    <div class="stat-value color-orange" id="stat-high">—</div>
+    <div class="stat-sub">Investigate soon</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Open</div>
+    <div class="stat-value color-yellow" id="stat-open">—</div>
+    <div class="stat-sub">Awaiting review</div>
+  </div>
+</div>
+
+<!-- Main -->
+<div class="main">
+
+  <!-- Alerts Table -->
+  <div class="panel">
+    <div class="panel-header">
+      <div>
+        <div class="panel-title">Security Alerts</div>
+        <div class="panel-sub">Click any row to view explanation</div>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Employee</th>
+            <th>Event Type</th>
+            <th>File</th>
+            <th>Severity</th>
+            <th>Score</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="alerts-body">
+          <tr><td colspan="7" class="loading">Loading alerts...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Right Panel -->
+  <div class="right-panel">
+
+    <!-- Explain Card -->
+    <div class="panel" id="explain-panel">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">Alert Explanation</div>
+          <div class="panel-sub">Explainable AI — why was this flagged?</div>
+        </div>
+      </div>
+      <div class="explain-card" id="explain-content">
+        <div class="explain-empty">
+          <div class="icon">🔍</div>
+          <div style="font-size:14px; color:#64748b">Click an alert to see explanation</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Domains Card -->
+    <div class="panel" id="domains-panel" style="display:none">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title" id="domains-title">Authorized Domains</div>
+          <div class="panel-sub">What data this employee can access</div>
+        </div>
+      </div>
+      <div class="domain-list" id="domains-content"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  const API = 'http://localhost:8000';
+  let selectedAlertId = null;
+
+  // ── Fetch summary stats ──────────────────────────────────────────────────
+  async function loadSummary() {
+    const r = await fetch(`${API}/dlp/summary`);
+    const d = await r.json();
+    document.getElementById('stat-total').textContent    = d.total_alerts;
+    document.getElementById('stat-critical').textContent = d.by_severity.critical;
+    document.getElementById('stat-high').textContent     = d.by_severity.high;
+    document.getElementById('stat-open').textContent     = d.open;
+  }
+
+  // ── Fetch and render alerts ──────────────────────────────────────────────
+  async function loadAlerts() {
+    const r = await fetch(`${API}/dlp/alerts`);
+    const alerts = await r.json();
+    const tbody = document.getElementById('alerts-body');
+
+    if (!alerts.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="loading">No alerts found</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = alerts.map(a => `
+      <tr onclick="selectAlert(${a.id}, '${a.employee_id}')" id="row-${a.id}"
+          style="${a.id === selectedAlertId ? 'background:#1e293b' : ''}">
+        <td style="color:#475569; font-size:12px">#${a.id}</td>
+        <td><span class="emp-id">${a.employee_id}</span></td>
+        <td><span class="event-type">${a.event_type.replace(/_/g,' ')}</span></td>
+        <td style="color:#94a3b8; font-size:11px; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">
+          ${a.details?.file_name || '—'}
+        </td>
+        <td><span class="badge badge-${a.severity}">${a.severity}</span></td>
+        <td style="color:#94a3b8">${a.risk_score}</td>
+        <td><span class="status-badge status-${a.status}">${a.status.replace(/_/g,' ')}</span></td>
+      </tr>
+    `).join('');
+  }
+
+  // ── Select alert → load explanation ─────────────────────────────────────
+  async function selectAlert(alertId, empId) {
+    selectedAlertId = alertId;
+
+    // Highlight row
+    document.querySelectorAll('tbody tr').forEach(r => r.style.background = '');
+    const row = document.getElementById(`row-${alertId}`);
+    if (row) row.style.background = '#1e293b';
+
+    // Load explanation
+    const r = await fetch(`${API}/dlp/explain/${alertId}`);
+    const d = await r.json();
+
+    const scoreColor = d.risk_score >= 80 ? '#ef4444' : d.risk_score >= 50 ? '#f97316' : '#facc15';
+
+    document.getElementById('explain-content').innerHTML = `
+      <div class="explain-title">${d.employee_id} — ${(d.file || '').replace(/_/g,' ')}</div>
+      <div class="explain-meta">
+        Domain: <b style="color:#93c5fd">${d.file_domain || 'general'}</b> &nbsp;|&nbsp;
+        Classification: <b style="color:#f87171">${d.classification}</b>
+      </div>
+
+      <div class="score-bar-wrap">
+        <div class="score-label">
+          <span>Risk Score</span>
+          <span style="color:${scoreColor}; font-weight:700">${d.risk_score} / 100</span>
+        </div>
+        <div class="score-bar">
+          <div class="score-fill" style="width:${d.risk_score}%; background:${scoreColor}"></div>
+        </div>
+      </div>
+
+      <div class="flags-wrap">
+        <div class="flags-title">Triggered Flags</div>
+        ${(d.flags || []).map(f => `<span class="flag-chip">${f.replace(/_/g,' ')}</span>`).join('') || '<span style="color:#475569;font-size:12px">None</span>'}
+      </div>
+
+      <div class="reasons-wrap">
+        <div class="section-title">Why Flagged</div>
+        ${(d.why_flagged || []).map(r => `
+          <div class="reason-item">
+            <div class="reason-icon">⚠️</div>
+            <div class="reason-text">${r}</div>
+          </div>
+        `).join('') || '<div style="color:#475569;font-size:12px">No reasons available</div>'}
+      </div>
+
+      <div>
+        <div class="section-title">Recommendations</div>
+        ${(d.recommendations || []).map(r => `
+          <div class="rec-item">
+            <div class="reason-text rec-text">${r}</div>
+          </div>
+        `).join('') || '<div style="color:#475569;font-size:12px">No recommendations</div>'}
+      </div>
+
+      <div class="status-buttons">
+        <button class="btn btn-investigate" onclick="updateStatus(${alertId}, 'under_investigation')">Investigate</button>
+        <button class="btn btn-resolve"     onclick="updateStatus(${alertId}, 'resolved')">Resolve</button>
+        <button class="btn btn-reopen"      onclick="updateStatus(${alertId}, 'open')">Reopen</button>
+      </div>
+    `;
+
+    // Load domains for this employee
+    loadDomains(empId);
+  }
+
+  // ── Load employee domains ────────────────────────────────────────────────
+  async function loadDomains(empId) {
+    const r = await fetch(`${API}/dlp/domains/${empId}`);
+    const domains = await r.json();
+    document.getElementById('domains-panel').style.display = 'block';
+    document.getElementById('domains-title').textContent = `${empId} — Authorized Domains`;
+    document.getElementById('domains-content').innerHTML = domains.length
+      ? domains.map(d => `
+          <div class="domain-item">
+            <span class="domain-name">${d.domain}</span>
+            <span class="domain-by">by ${d.assigned_by}</span>
+          </div>
+        `).join('')
+      : '<div style="color:#475569;font-size:13px;padding:8px 0">No domains assigned</div>';
+  }
+
+  // ── Update alert status ──────────────────────────────────────────────────
+  async function updateStatus(alertId, newStatus) {
+    await fetch(`${API}/dlp/alerts/${alertId}/status?new_status=${newStatus}`, { method: 'PATCH' });
+    await loadAlerts();
+    await loadSummary();
+    selectAlert(alertId, document.querySelector(`#row-${alertId} .emp-id`)?.textContent);
+  }
+
+  // ── Auto refresh every 30 seconds ───────────────────────────────────────
+  async function refresh() {
+    await loadSummary();
+    await loadAlerts();
+  }
+
+  refresh();
+  setInterval(refresh, 30000);
+</script>
+</body>
+</html>

@@ -1,25 +1,43 @@
-# Document classification rules
-CONFIDENTIAL_KEYWORDS = [
-    "sales", "revenue", "confidential", "client", "contract",
-    "pricing", "forecast", "quarterly", "annual_report", "payroll"
-]
-
 CLASSIFICATION_LEVELS = {
-    "public": 0,
-    "internal": 1,
-    "confidential": 2,
-    "restricted": 3,
+    "public": 1,
+    "internal": 2,
+    "confidential": 3,
+    "restricted": 4,
+}
+
+# Keywords that determine file classification level
+CLASSIFICATION_KEYWORDS = {
+    "restricted":   ["restricted", "secret", "top_secret"],
+    "confidential": ["confidential", "salary", "payroll", "contract", "client", "revenue",
+                     "forecast", "quarterly", "annual_report", "pricing"],
+    "internal":     ["internal", "draft", "wip", "memo"],
+}
+
+# Keywords that determine file domain
+DOMAIN_KEYWORDS = {
+    "purchases":  ["purchase", "procurement", "vendor", "supplier", "invoice", "order", "contract", "client"],
+    "sales":      ["sales", "revenue", "forecast", "deal", "crm", "lead", "pipeline", "pricing"],
+    "hr":         ["payroll", "salary", "employee", "hr", "hiring", "leave", "appraisal"],
+    "finance":    ["finance", "budget", "accounting", "audit", "tax", "balance", "profit"],
+    "management": ["management", "strategy", "board", "executive", "policy", "annual_report", "quarterly"],
+    "it":         ["it", "server", "network", "security", "software", "infrastructure"],
 }
 
 def classify_file(file_name: str) -> str:
-    name_lower = file_name.lower()
-    if any(kw in name_lower for kw in ["confidential", "restricted", "secret"]):
-        return "restricted"
-    if any(kw in name_lower for kw in CONFIDENTIAL_KEYWORDS):
-        return "confidential"
-    if any(kw in name_lower for kw in ["internal", "draft", "wip"]):
-        return "internal"
+    """Returns classification level of a file based on its name."""
+    name = file_name.lower()
+    for level, keywords in CLASSIFICATION_KEYWORDS.items():
+        if any(kw in name for kw in keywords):
+            return level
     return "public"
 
 def get_classification_level(classification: str) -> int:
-    return CLASSIFICATION_LEVELS.get(classification, 0)
+    return CLASSIFICATION_LEVELS.get(classification, 1)
+
+def get_file_domain(file_name: str) -> str:
+    """Returns the domain a file belongs to based on its name."""
+    name = file_name.lower()
+    for domain, keywords in DOMAIN_KEYWORDS.items():
+        if any(kw in name for kw in keywords):
+            return domain
+    return "general"

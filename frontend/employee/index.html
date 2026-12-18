@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SentinelX — Employee Portal</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Segoe UI',sans-serif;background:#0a0e1a;color:#e2e8f0;min-height:100vh;}
+
+/* ── LOGIN ── */
+#login-screen{display:flex;align-items:center;justify-content:center;min-height:100vh;background:radial-gradient(ellipse at 50% 40%,#0f1e3d 0%,#0a0e1a 70%);}
+.login-box{background:#0f172a;border:1px solid #1e3a5f;border-radius:20px;padding:48px 40px;width:380px;box-shadow:0 25px 60px rgba(0,0,0,0.6);}
+.login-logo{text-align:center;margin-bottom:32px;}
+.login-logo .shield{font-size:48px;display:block;margin-bottom:12px;}
+.login-logo h1{font-size:22px;font-weight:700;color:#f1f5f9;}
+.login-logo p{font-size:13px;color:#475569;margin-top:4px;}
+.form-group{margin-bottom:20px;}
+.form-group label{display:block;font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;}
+.form-group input{width:100%;background:#0a0e1a;border:1px solid #1e293b;border-radius:10px;padding:12px 16px;color:#f1f5f9;font-size:14px;outline:none;transition:border-color 0.2s;}
+.form-group input:focus{border-color:#3b82f6;}
+.btn-login{width:100%;background:linear-gradient(135deg,#1d4ed8,#3b82f6);border:none;border-radius:10px;padding:14px;color:#fff;font-size:15px;font-weight:600;cursor:pointer;transition:opacity 0.2s;margin-top:8px;}
+.btn-login:hover{opacity:0.88;}
+.login-error{background:#450a0a;border:1px solid #7f1d1d;border-radius:8px;padding:10px 14px;color:#f87171;font-size:13px;margin-top:16px;display:none;}
+.login-hint{margin-top:24px;padding:14px;background:#0a0e1a;border-radius:10px;border:1px solid #1e293b;}
+.login-hint p{font-size:11px;color:#475569;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.5px;}
+.login-hint table{width:100%;font-size:12px;color:#64748b;}
+.login-hint td{padding:2px 6px;}
+.login-hint td:first-child{color:#93c5fd;font-family:monospace;}
+
+/* ── DASHBOARD ── */
+#dashboard{display:none;}
+.topbar{background:linear-gradient(135deg,#0f172a,#1e293b);border-bottom:1px solid #1e3a5f;padding:16px 32px;display:flex;align-items:center;justify-content:space-between;}
+.topbar-left{display:flex;align-items:center;gap:16px;}
+.topbar-logo{width:38px;height:38px;background:linear-gradient(135deg,#3b82f6,#1d4ed8);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;}
+.topbar h1{font-size:18px;font-weight:700;color:#f1f5f9;}
+.topbar p{font-size:12px;color:#475569;}
+.topbar-right{display:flex;align-items:center;gap:16px;}
+.emp-info{text-align:right;}
+.emp-name{font-size:14px;font-weight:600;color:#f1f5f9;}
+.emp-role{font-size:12px;color:#64748b;}
+.clearance-badge{padding:5px 14px;border-radius:20px;font-size:12px;font-weight:700;letter-spacing:0.5px;}
+.cl-restricted{background:#2e1065;color:#c084fc;border:1px solid #6b21a8;}
+.cl-confidential{background:#450a0a;color:#f87171;border:1px solid #7f1d1d;}
+.cl-internal{background:#431407;color:#fb923c;border:1px solid #7c2d12;}
+.cl-public{background:#052e16;color:#4ade80;border:1px solid #166534;}
+.btn-logout{background:#1e293b;border:1px solid #334155;border-radius:8px;padding:8px 16px;color:#94a3b8;font-size:13px;cursor:pointer;transition:all 0.2s;}
+.btn-logout:hover{border-color:#ef4444;color:#f87171;}
+
+/* ── MAIN LAYOUT ── */
+.dash-body{display:grid;grid-template-columns:1fr 340px;gap:20px;padding:24px 32px;}
+
+/* ── FILE BROWSER ── */
+.panel{background:#0f172a;border:1px solid #1e293b;border-radius:14px;overflow:hidden;}
+.panel-hdr{padding:16px 20px;border-bottom:1px solid #1e293b;display:flex;align-items:center;justify-content:space-between;}
+.panel-title{font-size:15px;font-weight:600;color:#f1f5f9;}
+.panel-sub{font-size:12px;color:#475569;margin-top:2px;}
+.domain-section{padding:16px 20px;border-bottom:1px solid #0a0e1a;}
+.domain-section:last-child{border-bottom:none;}
+.domain-label{font-size:11px;color:#3b82f6;text-transform:uppercase;letter-spacing:1px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;}
+.domain-icon{font-size:14px;}
+.file-row{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:#0a0e1a;border-radius:10px;margin-bottom:8px;border:1px solid #1e293b;transition:border-color 0.2s;}
+.file-row:hover{border-color:#334155;}
+.file-info{flex:1;min-width:0;}
+.file-name{font-size:13px;color:#e2e8f0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.file-desc{font-size:11px;color:#475569;margin-top:2px;}
+.file-badges{display:flex;gap:6px;align-items:center;margin-top:4px;}
+.badge{display:inline-block;padding:2px 8px;border-radius:12px;font-size:10px;font-weight:600;}
+.badge-restricted{background:#2e1065;color:#c084fc;}
+.badge-confidential{background:#450a0a;color:#f87171;}
+.badge-internal{background:#431407;color:#fb923c;}
+.badge-public{background:#052e16;color:#4ade80;}
+.btn-dl{background:#1d4ed8;border:none;border-radius:8px;padding:7px 14px;color:#fff;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;transition:opacity 0.2s;flex-shrink:0;margin-left:12px;}
+.btn-dl:hover{opacity:0.8;}
+.btn-dl:disabled{background:#1e293b;color:#475569;cursor:not-allowed;opacity:1;}
+.btn-dl-demo{background:#7c2d12;border:1px solid #9a3412;}
+.btn-dl-demo:hover{opacity:0.8;}
+
+/* ── RIGHT PANEL ── */
+.right-col{display:flex;flex-direction:column;gap:16px;}
+.stat-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px 20px;}
+.stat-box{background:#0a0e1a;border-radius:10px;padding:14px;border:1px solid #1e293b;}
+.stat-lbl{font-size:11px;color:#475569;text-transform:uppercase;letter-spacing:0.5px;}
+.stat-val{font-size:28px;font-weight:700;color:#60a5fa;margin-top:4px;}
+.stat-sub{font-size:11px;color:#334155;margin-top:2px;}
+.ml-score-wrap{padding:0 20px 16px;}
+.ml-bar-lbl{display:flex;justify-content:space-between;font-size:12px;color:#94a3b8;margin-bottom:6px;}
+.ml-bar{height:8px;background:#1e293b;border-radius:4px;overflow:hidden;}
+.ml-fill{height:100%;border-radius:4px;transition:width 0.6s;}
+.alert-list{padding:0 20px 16px;}
+.alert-item{display:flex;align-items:flex-start;gap:10px;padding:10px;background:#0a0e1a;border-radius:8px;margin-bottom:8px;border-left:3px solid #334155;}
+.alert-item.sev-critical{border-left-color:#ef4444;}
+.alert-item.sev-high{border-left-color:#f97316;}
+.alert-item.sev-medium{border-left-color:#facc15;}
+.alert-item.sev-low{border-left-color:#4ade80;}
+.alert-type{font-size:12px;color:#e2e8f0;font-weight:500;}
+.alert-meta{font-size:11px;color:#475569;margin-top:2px;}
+.no-alerts{text-align:center;padding:20px;color:#334155;font-size:13px;}
+
+/* ── DEMO SECTION ── */
+.demo-section{margin:0 32px 32px;}
+.demo-hdr{padding:14px 20px;background:#1a0a00;border-bottom:1px solid #7c2d12;}
+.demo-title{font-size:14px;font-weight:600;color:#fb923c;}
+.demo-sub{font-size:12px;color:#78350f;margin-top:2px;}
+.demo-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:16px 20px;}
+.demo-file{background:#0a0e1a;border:1px solid #7c2d12;border-radius:10px;padding:14px;}
+.demo-file-name{font-size:13px;color:#fca5a5;font-weight:500;margin-bottom:4px;}
+.demo-file-why{font-size:11px;color:#78350f;margin-bottom:10px;}
+
+/* ── MODAL ── */
+#modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:100;align-items:center;justify-content:center;}
+#modal-overlay.show{display:flex;}
+.modal{background:#0f172a;border:1px solid #1e293b;border-radius:16px;width:600px;max-width:90vw;max-height:80vh;overflow:hidden;display:flex;flex-direction:column;}
+.modal-hdr{padding:20px 24px;border-bottom:1px solid #1e293b;display:flex;align-items:center;justify-content:space-between;}
+.modal-title{font-size:16px;font-weight:600;color:#f1f5f9;}
+.modal-close{background:none;border:none;color:#475569;font-size:20px;cursor:pointer;padding:4px 8px;border-radius:6px;}
+.modal-close:hover{color:#f1f5f9;background:#1e293b;}
+.modal-body{padding:24px;overflow-y:auto;flex:1;}
+.modal-alert-banner{padding:12px 16px;border-radius:10px;margin-bottom:16px;font-size:13px;}
+.modal-alert-banner.denied{background:#450a0a;border:1px solid #7f1d1d;color:#f87171;}
+.modal-alert-banner.warned{background:#431407;border:1px solid #9a3412;color:#fb923c;}
+.modal-alert-banner.clean{background:#052e16;border:1px solid #166534;color:#4ade80;}
+.file-content-box{background:#0a0e1a;border:1px solid #1e293b;border-radius:10px;padding:20px;font-family:'Courier New',monospace;font-size:12px;color:#94a3b8;white-space:pre-wrap;line-height:1.7;}
+.flag-chip{display:inline-block;margin:3px 4px 3px 0;padding:3px 10px;border-radius:20px;font-size:11px;background:#1e293b;color:#94a3b8;border:1px solid #334155;}
+
+/* ── TEAM PANEL ── */
+.team-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;padding:16px 20px;}
+.team-card{background:#0a0e1a;border:1px solid #1e293b;border-radius:10px;padding:16px;transition:border-color 0.2s;}
+.team-card:hover{border-color:#334155;}
+.team-card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+.team-name{font-size:13px;font-weight:600;color:#f1f5f9;}
+.team-role{font-size:11px;color:#475569;margin-top:2px;}
+.team-stats{display:flex;gap:12px;margin-top:10px;}
+.team-stat{text-align:center;}
+.team-stat-val{font-size:18px;font-weight:700;color:#60a5fa;}
+.team-stat-lbl{font-size:10px;color:#475569;text-transform:uppercase;}
+.team-alerts{margin-top:10px;}
+.team-alert-item{font-size:11px;color:#94a3b8;padding:4px 0;border-bottom:1px solid #1e293b;display:flex;justify-content:space-between;}
+.team-alert-item:last-child{border-bottom:none;}
+/* ── ADD MEMBER FORM ── */
+.add-form{padding:16px 20px;}
+.add-form .form-group{margin-bottom:14px;}
+.add-form label{display:block;font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;}
+.add-form input{width:100%;background:#0a0e1a;border:1px solid #1e293b;border-radius:8px;padding:10px 14px;color:#f1f5f9;font-size:13px;outline:none;transition:border-color 0.2s;}
+.add-form input:focus{border-color:#3b82f6;}
+.add-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.btn-add{background:linear-gradient(135deg,#166534,#22c55e);border:none;border-radius:8px;padding:10px 20px;color:#fff;font-size:13px;font-weight:600;cursor:pointer;transition:opacity 0.2s;}
+.btn-add:hover{opacity:0.85;}
+.form-success{background:#052e16;border:1px solid #166534;border-radius:8px;padding:10px 14px;color:#4ade80;font-size:13px;margin-top:12px;display:none;}
+.form-error{background:#450a0a;border:1px solid #7f1d1d;border-radius:8px;padding:10px 14px;color:#f87171;font-size:13px;margin-top:12px;display:none;}
+#toast{position:fixed;bottom:32px;right:32px;background:#1e293b;border:1px solid #334155;border-radius:10px;padding:14px 20px;font-size:13px;color:#e2e8f0;z-index:200;opacity:0;transform:translateY(10px);transition:all 0.3s;pointer-events:none;}
+#toast.show{opacity:1;transform:translateY(0);}
+#toast.toast-ok{border-color:#166534;background:#052e16;color:#4ade80;}
+#toast.toast-err{border-color:#7f1d1d;background:#450a0a;color:#f87171;}
+#toast.toast-warn{border-color:#9a3412;background:#431407;color:#fb923c;}
+</style>
+</head>
+<body>
+
+<!-- LOGIN SCREEN -->
+<div id="login-screen">
+  <div class="login-box">
+    <div class="login-logo">
+      <span class="shield">🛡️</span>
+      <h1>SentinelX</h1>
+      <p>Employee Portal — Secure File Access</p>
+    </div>
+    <div class="form-group">
+      <label>Employee ID</label>
+      <input type="text" id="inp-empid" placeholder="e.g. EMP103" autocomplete="off"/>
+    </div>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="inp-pw" placeholder="Enter your password"/>
+    </div>
+    <button class="btn-login" onclick="doLogin()">Sign In</button>
+    <div class="login-error" id="login-error">Invalid employee ID or password.</div>
+
+  </div>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard">
+  <!-- Top bar -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-logo">🛡️</div>
+      <div>
+        <h1>SentinelX — Employee Portal</h1>
+        <p>Data Loss Prevention · Secure File Access</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="emp-info">
+        <div class="emp-name" id="hdr-name">—</div>
+        <div class="emp-role" id="hdr-role">—</div>
+      </div>
+      <span class="clearance-badge" id="hdr-badge">—</span>
+      <button class="btn-logout" onclick="doLogout()">⏻ Logout</button>
+    </div>
+  </div>
+
+  <!-- Main grid -->
+  <div class="dash-body">
+
+    <!-- LEFT: File Browser -->
+    <div>
+      <div class="panel" style="margin-bottom:20px;">
+        <div class="panel-hdr">
+          <div>
+            <div class="panel-title">📁 My Authorized Files</div>
+            <div class="panel-sub">Files within your clearance level and domain access</div>
+          </div>
+        </div>
+        <div id="file-browser">
+          <div style="padding:40px;text-align:center;color:#334155;">Loading files...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Activity -->
+    <div class="right-col">
+      <div class="panel">
+      <div class="panel">
+        <div class="panel-hdr">
+          <div>
+            <div class="panel-title">🚨 Recent Alerts</div>
+            <div class="panel-sub">DLP flags on your account</div>
+          </div>
+        </div>
+        <div class="alert-list" id="alert-list">
+          <div class="no-alerts">No alerts — all clear ✓</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">
+          <div>
+            <div class="panel-title">🔐 My Access Profile</div>
+            <div class="panel-sub">Clearance and authorized domains</div>
+          </div>
+        </div>
+        <div style="padding:16px 20px;" id="access-profile">—</div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- TEAM PANEL (managers + CEO only) -->
+  <div id="team-section" style="display:none;margin:0 32px 32px;">
+    <div class="panel" style="margin-bottom:20px;">
+      <div class="panel-hdr">
+        <div>
+          <div class="panel-title" id="team-panel-title">👥 My Team</div>
+          <div class="panel-sub" id="team-panel-sub">Team members and their activity</div>
+        </div>
+      </div>
+      <div class="team-grid" id="team-grid">
+        <div style="padding:20px;color:#475569;">Loading team...</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-hdr">
+        <div>
+          <div class="panel-title" id="add-form-title">➕ Add New Member</div>
+          <div class="panel-sub" id="add-form-sub">Create credentials for a new team member</div>
+        </div>
+      </div>
+      <div class="add-form">
+        <div class="add-form-grid">
+          <div class="form-group">
+            <label>Employee ID</label>
+            <input type="text" id="new-empid" placeholder="e.g. EMP201" autocomplete="off"/>
+          </div>
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" id="new-name" placeholder="e.g. Rahul Verma"/>
+          </div>
+          <div class="form-group">
+            <label>Role / Designation</label>
+            <input type="text" id="new-role" placeholder="e.g. Sales Executive"/>
+          </div>
+          <div class="form-group" id="dept-field" style="display:none;">
+            <label>Department</label>
+            <input type="text" id="new-dept" placeholder="e.g. Sales"/>
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <input type="password" id="new-pw" placeholder="Set a password"/>
+          </div>
+        </div>
+        <button class="btn-add" onclick="addMember()">➕ Create Account</button>
+        <div class="form-success" id="add-success"></div>
+        <div class="form-error" id="add-error"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- MODAL -->
+<div id="modal-overlay">
+  <div class="modal">
+    <div class="modal-hdr">
+      <div class="modal-title" id="modal-title">File Content</div>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script>
+const API = 'http://localhost:8000';
+const DOMAIN_ICONS = {sales:'💼',hr:'👥',finance:'💰',management:'🏢',purchases:'📦',it:'💻',general:'📄'};
+const DOMAIN_COLORS = {sales:'#3b82f6',hr:'#a855f7',finance:'#22c55e',management:'#f59e0b',purchases:'#06b6d4',it:'#ec4899'};
+
+let session = null;
+
+// ── LOGIN ────────────────────────────────────────────────────────────────────
+document.getElementById('inp-pw').addEventListener('keydown', e => { if(e.key==='Enter') doLogin(); });
+document.getElementById('inp-empid').addEventListener('keydown', e => { if(e.key==='Enter') document.getElementById('inp-pw').focus(); });
+
+async function doLogin() {
+  const emp_id = document.getElementById('inp-empid').value.trim().toUpperCase();
+  const pw     = document.getElementById('inp-pw').value;
+  const errEl  = document.getElementById('login-error');
+  errEl.style.display = 'none';
+  if (!emp_id || !pw) { errEl.textContent='Please enter both fields.'; errEl.style.display='block'; return; }
+
+  const btn = document.querySelector('.btn-login');
+  btn.textContent = 'Signing in...'; btn.disabled = true;
+
+  try {
+    const r = await fetch(`${API}/dlp/session/login`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({employee_id: emp_id, password: pw})
+    });
+    if (!r.ok) { const d=await r.json(); throw new Error(d.detail||'Login failed'); }
+    session = await r.json();
+    sessionStorage.setItem('sentinelx_session', JSON.stringify(session));
+    showDashboard();
+  } catch(e) {
+    errEl.textContent = e.message; errEl.style.display = 'block';
+  } finally {
+    btn.textContent = 'Sign In'; btn.disabled = false;
+  }
+}
+
+// ── LOGOUT ───────────────────────────────────────────────────────────────────
+async function doLogout() {
+  if (session?.login_event_id) {
+    await fetch(`${API}/dlp/session/logout`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({login_event_id: session.login_event_id})
+    }).catch(()=>{});
+  }
+  session = null;
+  sessionStorage.removeItem('sentinelx_session');
+  document.getElementById('dashboard').style.display = 'none';
+  document.getElementById('team-section').style.display = 'none';
+  document.getElementById('login-screen').style.display = 'flex';
+  document.getElementById('inp-pw').value = '';
+  showToast('Logged out successfully', 'ok');
+}
+
+// ── SHOW DASHBOARD ───────────────────────────────────────────────────────────
+function showDashboard() {
+  document.getElementById('login-screen').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+
+  // Header
+  document.getElementById('hdr-name').textContent = session.name;
+  document.getElementById('hdr-role').textContent = `${session.role} · ${session.department}`;
+  const badge = document.getElementById('hdr-badge');
+  badge.textContent = session.dlp_permission.toUpperCase();
+  badge.className = `clearance-badge cl-${session.dlp_permission}`;
+
+  // Access profile
+  document.getElementById('access-profile').innerHTML = `
+    <div style="margin-bottom:12px;">
+      <div style="font-size:11px;color:#475569;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Authorized Domains</div>
+      <div>${session.authorized_domains.map(d=>`
+        <span style="display:inline-flex;align-items:center;gap:5px;background:#0a0e1a;border:1px solid #1e293b;border-radius:20px;padding:4px 12px;font-size:12px;color:${DOMAIN_COLORS[d]||'#94a3b8'};margin:3px 4px 3px 0;">
+          ${DOMAIN_ICONS[d]||'📄'} ${d}
+        </span>`).join('')}
+      </div>
+    </div>
+    <div style="font-size:11px;color:#475569;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Clearance Level</div>
+    <div style="font-size:13px;color:#94a3b8;">
+      ${session.dlp_permission === 'restricted'  ? '🟣 Restricted — full access to all classified data' : ''}
+      ${session.dlp_permission === 'confidential'? '🔴 Confidential — access to confidential and below' : ''}
+      ${session.dlp_permission === 'internal'    ? '🟠 Internal — access to internal files only' : ''}
+      ${session.dlp_permission === 'public'      ? '🟢 Public — public files only' : ''}
+    </div>`;
+
+  renderFileBrowser();
+  refreshActivity();
+  if (session.dlp_permission === 'restricted' || session.dlp_permission === 'confidential') {
+    document.getElementById('team-section').style.display = 'block';
+    loadTeam();
+  }
+}
+
+// ── FILE BROWSER ─────────────────────────────────────────────────────────────
+function renderFileBrowser() {
+  const files = session.authorized_files || [];
+  if (!files.length) {
+    document.getElementById('file-browser').innerHTML =
+      '<div style="padding:40px;text-align:center;color:#334155;">No files authorized for your account.</div>';
+    return;
+  }
+  // Group by domain
+  const byDomain = {};
+  files.forEach(f => { (byDomain[f.domain] = byDomain[f.domain]||[]).push(f); });
+
+  let html = '';
+  for (const [domain, dfiles] of Object.entries(byDomain)) {
+    html += `<div class="domain-section">
+      <div class="domain-label" style="color:${DOMAIN_COLORS[domain]||'#3b82f6'}">
+        <span class="domain-icon">${DOMAIN_ICONS[domain]||'📄'}</span>
+        ${domain.charAt(0).toUpperCase()+domain.slice(1)} Domain
+      </div>`;
+    dfiles.forEach(f => {
+      if (!f.can_download) return;
+      html += `<div class="file-row">
+        <div class="file-info">
+          <div class="file-name">📄 ${f.file_name}</div>
+          <div class="file-desc">${f.description}</div>
+          <div class="file-badges">
+            <span class="badge badge-${f.classification}">${f.classification.toUpperCase()}</span>
+          </div>
+        </div>
+        <button class="btn-dl" onclick="downloadFile('${f.file_name}','${f.domain}')">
+          ⬇ Download
+        </button>
+      </div>`;
+    });
+    html += '</div>';
+  }
+  document.getElementById('file-browser').innerHTML = html;
+}
+
+// ── DOWNLOAD ─────────────────────────────────────────────────────────────────
+async function downloadFile(fileName, domain, isDemo=false) {
+  showToast('Analysing request...', 'warn');
+  try {
+    const r = await fetch(`${API}/dlp/session/download`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        employee_id: session.employee_id,
+        file_name: fileName,
+        login_event_id: session.login_event_id
+      })
+    });
+    const d = await r.json();
+    showFileModal(fileName, d);
+    refreshActivity();
+  } catch(e) {
+    showToast('Request failed: '+e.message, 'err');
+  }
+}
+
+function showFileModal(fileName, result) {
+  document.getElementById('modal-title').textContent = '📄 ' + fileName;
+  let html = '';
+
+  if (!result.allowed) {
+    html += `<div class="modal-alert-banner denied">
+      🚫 <strong>Access Denied</strong> — Your clearance level or domain authorization does not permit this file.<br>
+      ${result.alert ? `<span style="font-size:12px;margin-top:4px;display:block;">
+        Event: <b>${result.alert.event_type.replace(/_/g,' ')}</b> &nbsp;|&nbsp;
+        Severity: <b>${result.alert.severity.toUpperCase()}</b> &nbsp;|&nbsp;
+        Risk Score: <b>${result.alert.risk_score}</b>
+      </span>` : ''}
+    </div>`;
+    if (result.alert?.flags?.length) {
+      html += `<div style="margin-bottom:16px;">
+        <div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Triggered Flags</div>
+        ${result.alert.flags.map(f=>`<span class="flag-chip">${f.replace(/_/g,' ')}</span>`).join('')}
+      </div>`;
+    }
+    html += `<div style="text-align:center;padding:32px;color:#475569;">
+      <div style="font-size:40px;margin-bottom:12px;">🔒</div>
+      <div style="font-size:14px;">This incident has been logged and reported to the security team.</div>
+    </div>`;
+  } else {
+    if (result.alert) {
+      html += `<div class="modal-alert-banner warned">
+        ⚠️ <strong>Download Flagged</strong> — This download was allowed but triggered a security alert.<br>
+        <span style="font-size:12px;margin-top:4px;display:block;">
+          Flags: ${result.alert.flags.map(f=>`<b>${f.replace(/_/g,' ')}</b>`).join(', ')}
+          &nbsp;|&nbsp; Risk Score: <b>${result.alert.risk_score}</b>
+        </span>
+      </div>`;
+    } else {
+      html += `<div class="modal-alert-banner clean">✅ <strong>Access Granted</strong> — No security concerns detected.</div>`;
+    }
+    html += `<div style="margin-bottom:12px;font-size:12px;color:#475569;">File contents (simulated data):</div>
+      <div class="file-content-box">${result.file_content || ''}</div>`;
+  }
+
+  document.getElementById('modal-body').innerHTML = html;
+  document.getElementById('modal-overlay').classList.add('show');
+  showToast(result.allowed ? 'File downloaded' : 'Access denied — alert raised', result.allowed ? 'ok' : 'err');
+}
+
+function closeModal() { document.getElementById('modal-overlay').classList.remove('show'); }
+document.getElementById('modal-overlay').addEventListener('click', e => { if(e.target===e.currentTarget) closeModal(); });
+
+// ── ACTIVITY REFRESH ─────────────────────────────────────────────────────────
+async function refreshActivity() {
+  if (!session) return;
+  try {
+    const actR = await fetch(`${API}/dlp/session/activity?employee_id=${session.employee_id}`);
+    const act = await actR.json();
+    const alertEl = document.getElementById('alert-list');
+    if (!act.recent_alerts.length) {
+      alertEl.innerHTML = '<div class="no-alerts">No alerts — all clear ✓</div>';
+    } else {
+      alertEl.innerHTML = act.recent_alerts.map(a => `
+        <div class="alert-item sev-${a.severity}">
+          <div style="flex:1">
+            <div class="alert-type">${a.event_type.replace(/_/g,' ')}</div>
+            <div class="alert-meta">${new Date(a.timestamp).toLocaleTimeString()}</div>
+          </div>
+          <span class="badge badge-${a.severity}">${a.severity}</span>
+        </div>`).join('');
+    }
+  } catch(e) { console.warn('Activity refresh failed', e); }
+}
+
+// ── TEAM (managers + CEO) ─────────────────────────────────────────────────────────────────
+async function loadTeam() {
+  const r = await fetch(`${API}/dlp/team/${session.employee_id}`);
+  const members = await r.json();
+  const isCEO = session.dlp_permission === 'restricted';
+
+  document.getElementById('team-panel-title').textContent = isCEO ? '🏢 All Employees' : '👥 My Team';
+  document.getElementById('team-panel-sub').textContent = isCEO
+    ? `${members.length} employees across all departments`
+    : `${members.length} direct reports in ${session.department}`;
+  document.getElementById('add-form-title').textContent = isCEO ? '➕ Add New Manager' : '➕ Add New Employee';
+  document.getElementById('add-form-sub').textContent = isCEO
+    ? 'Create a manager account (confidential clearance)'
+    : 'Add an employee to your team (internal clearance)';
+  if (isCEO) document.getElementById('dept-field').style.display = 'block';
+
+  if (!members.length) {
+    document.getElementById('team-grid').innerHTML = '<div style="padding:20px;color:#475569;font-size:13px;">No team members yet.</div>';
+    return;
+  }
+
+  const sevColor = {critical:'#ef4444',high:'#f97316',medium:'#facc15',low:'#4ade80'};
+  const clColor  = {restricted:'#c084fc',confidential:'#f87171',internal:'#fb923c',public:'#4ade80'};
+
+  document.getElementById('team-grid').innerHTML = members.map(m => `
+    <div class="team-card">
+      <div class="team-card-top">
+        <div>
+          <div class="team-name">${m.name}</div>
+          <div class="team-role">${m.role} · ${m.department}</div>
+        </div>
+        <span class="badge" style="background:#0a0e1a;color:${clColor[m.dlp_permission]||'#94a3b8'};border:1px solid ${clColor[m.dlp_permission]||'#334155'}">${m.dlp_permission}</span>
+      </div>
+      <div style="font-size:11px;color:#475569;font-family:monospace;margin-bottom:8px;">${m.employee_id}</div>
+      <div class="team-stats">
+        <div class="team-stat">
+          <div class="team-stat-val">${m.today_downloads}</div>
+          <div class="team-stat-lbl">Downloads today</div>
+        </div>
+        <div class="team-stat">
+          <div class="team-stat-val" style="color:${m.alert_count>0?'#f87171':'#4ade80'}">${m.alert_count}</div>
+          <div class="team-stat-lbl">Open alerts</div>
+        </div>
+      </div>
+      ${m.recent_alerts.length ? `
+        <div class="team-alerts">
+          <div style="font-size:10px;color:#475569;text-transform:uppercase;letter-spacing:1px;margin:8px 0 4px;">Recent alerts</div>
+          ${m.recent_alerts.map(a => `
+            <div class="team-alert-item">
+              <span>${a.event_type.replace(/_/g,' ')}</span>
+              <span class="badge badge-${a.severity}" style="font-size:10px;padding:1px 7px;">${a.severity}</span>
+            </div>`).join('')}
+        </div>` : '<div style="font-size:11px;color:#334155;margin-top:8px;">No alerts — all clear ✓</div>'}
+    </div>
+  `).join('');
+}
+
+async function addMember() {
+  const emp_id = document.getElementById('new-empid').value.trim().toUpperCase();
+  const name   = document.getElementById('new-name').value.trim();
+  const role   = document.getElementById('new-role').value.trim();
+  const pw     = document.getElementById('new-pw').value;
+  const dept   = document.getElementById('new-dept').value.trim();
+  const isCEO  = session.dlp_permission === 'restricted';
+
+  const errEl = document.getElementById('add-error');
+  const okEl  = document.getElementById('add-success');
+  errEl.style.display = 'none'; okEl.style.display = 'none';
+
+  if (!emp_id || !name || !role || !pw || (isCEO && !dept)) {
+    errEl.textContent = 'Please fill in all fields.'; errEl.style.display = 'block'; return;
+  }
+
+  const endpoint = isCEO ? 'add-manager' : 'add-employee';
+  const param    = isCEO ? `ceo_id=${session.employee_id}` : `manager_id=${session.employee_id}`;
+  const body     = { employee_id: emp_id, name, role, department: dept || session.department, password: pw };
+
+  try {
+    const r = await fetch(`${API}/dlp/team/${endpoint}?${param}`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(body)
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || 'Failed');
+    okEl.textContent = `✅ ${d.employee_id} created successfully with ${d.dlp_permission} clearance.`;
+    okEl.style.display = 'block';
+    ['new-empid','new-name','new-role','new-pw','new-dept'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+    loadTeam();
+  } catch(e) {
+    errEl.textContent = e.message; errEl.style.display = 'block';
+  }
+}
+
+// ── TOAST ────────────────────────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg, type='ok') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `show toast-${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = ''; }, 3000);
+}
+
+// ── RESTORE SESSION ──────────────────────────────────────────────────────────
+const saved = sessionStorage.getItem('sentinelx_session');
+if (saved) { try { session = JSON.parse(saved); showDashboard(); } catch(e) {} }
+
+// Auto-refresh activity every 20s
+setInterval(refreshActivity, 20000);
+</script>
+</body>
+</html>
