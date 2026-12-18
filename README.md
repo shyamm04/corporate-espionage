@@ -9,6 +9,7 @@ backend/
 ├── schemas.py        # Shared Pydantic schemas (DO NOT MODIFY without team discussion)
 ├── modules/
 │   ├── dlp/          # Member 1 - Confidential data protection
+│   ├── email_threat/ # Member 2 - Phishing detection
 │   ├── network_ids/  # Member 3 - Unauthorized access detection
 │   └── ueba/         # Member 4 - Insider threat analytics
 └── core/             # Shared alert correlation (Member 4 leads)
@@ -54,15 +55,10 @@ python -m uvicorn main:app --reload
 - `backend/modules/dlp/router.py`     — `/dlp/*` endpoints
 
 ### Member 2 (Email Threat)
-- Full implementation is in `backend/modules/email_threat/`; `backend/main.py` mounts both the detailed analysis API and shared `/email/*` alert routes.
-- Run `python -m uvicorn main:app --reload` from `backend/`, then open `http://localhost:8000/api/email_threat/ui` or `/docs`.
-- For an isolated Member 2 demo instead, run `python member2_standalone.py` from `backend/`; it uses an ignored local SQLite database unless a shared database is configured.
-- The analyzer checks sender, message text, URLs, attachments, images/OCR, and optional employee-directory mismatches. It reports model confidence, suspicious-level percentage, heuristic threat score, and a safe/unsafe meter. Scores are advisory, not calibrated probabilities.
-- Directory lookup is opt-in (`SENTINELX_ENABLE_EMPLOYEE_LOOKUP=true`) and requires an authorized CSV/XLSX path in `SENTINELX_EMPLOYEE_DIRECTORY`. Users can register with a password of at least 12 characters; accounts remain pending until the one designated manager approves them in the UI. Approved users see only employee ID, department, role, and status. The manager signs in with `SENTINELX_EMPLOYEE_LOOKUP_USERNAME` and `SENTINELX_EMPLOYEE_LOOKUP_PASSWORD` (minimum 16 characters) and alone can see complete records and approve/deny registrations. Configure manager credentials through a secret manager or untracked environment settings; never commit them. Sessions use HttpOnly/SameSite cookies, and directory responses are non-cacheable. Use HTTPS for any non-loopback deployment.
-- For standalone use, put `SENTINELX_ENABLE_EMPLOYEE_LOOKUP=true`, `SENTINELX_EMPLOYEE_DIRECTORY=/absolute/path/to/authorized-directory.xlsx`, `SENTINELX_EMPLOYEE_LOOKUP_USERNAME=your-manager-name`, and a unique `SENTINELX_EMPLOYEE_LOOKUP_PASSWORD` of at least 16 characters in the ignored repository-root `.env` file. The standalone runner loads it on startup. The manager account is provisioned from those settings; do not register that username as a normal user.
-- Suspicious and phishing results are mirrored to the shared `security_alerts` table. Face scanning detects/counts face presence only and does not identify people. Supplied SPF/DKIM/DMARC header claims are unverified.
-- Run module tests from `backend/` with `python -m unittest discover -s tests -v`. The generated classifier artifact can be rebuilt with `python train_email_model.py` from `backend/`.
-- Do not commit the supplied employee workbook or local email-alert database: they can contain sensitive personal/message data. The blank CSV template, synthetic sample messages, code, tests, and generated synthetic model artifact are included.
+- Work inside `backend/modules/email_threat/`
+- Create: `__init__.py`, `detector.py`, `router.py`
+- Register router in `main.py` by uncommenting the email_router line
+- All alerts must use the `AlertOut` schema from `schemas.py`
 
 ### Member 3 (Network IDS)
 - Work inside `backend/modules/network_ids/`
@@ -96,6 +92,3 @@ python -m uvicorn main:app --reload
 - Never modify `main.py`, `database.py`, `models.py`, `schemas.py` without telling the team
 - Branch naming: `member-1-dlp`, `member-2-email`, `member-3-network`, `member-4-ueba`
 - Merge into `master` only after testing
-
-## Backend usage
-Start the backend from `backend/` with `python -m uvicorn main:app --reload`. API docs are available at `http://localhost:8000/docs`.
