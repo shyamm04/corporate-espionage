@@ -5,6 +5,7 @@ from schemas import FileEventIn
 from models import FileEvent, SecurityAlert, EmployeeDomain, EmployeeBehaviourBaseline, Employee, LoginEvent
 from modules.dlp.detector import analyze_file_event
 from modules.dlp.classifier import classify_file, get_file_domain
+from modules.dlp.watermark import embed as wm_embed, decode as wm_decode
 from datetime import datetime, timezone
 from pydantic import BaseModel
 from typing import Optional
@@ -252,6 +253,10 @@ def session_download(body: DownloadIn, db: Session = Depends(get_db)):
     if not emp:
         raise HTTPException(status_code=404, detail="Employee not found")
 
+    # Block download if employee risk is frozen (pending manager review)
+    if emp.risk_frozen:
+        raise HTTPException(status_code=403, detail="Your account is under security review. Contact your manager.")
+
     # Get city from the login event
     login_ev = db.query(LoginEvent).filter(LoginEvent.id == body.login_event_id).first()
     city = login_ev.city if login_ev else body.city
@@ -275,6 +280,7 @@ def session_download(body: DownloadIn, db: Session = Depends(get_db)):
 
     alert_out = None
     if alert_data:
+        from models import RiskAuditLog
         db_alert = SecurityAlert(
             employee_id=alert_data["employee_id"], module=alert_data["module"],
             event_type=alert_data["event_type"], severity=alert_data["severity"],
@@ -283,6 +289,20 @@ def session_download(body: DownloadIn, db: Session = Depends(get_db)):
         )
         db.add(db_alert)
         db.commit()
+        db.refresh(db_alert)
+
+        # Update rolling risk score on employee
+        old_score = emp.current_risk_score or 0.0
+        new_score = min(old_score + alert_data["risk_score"] * 0.3, 100.0)
+        db.add(RiskAuditLog(
+            employee_id=emp.employee_id, old_score=old_score, new_score=new_score,
+            reason="alert_triggered", changed_by="system", alert_id=db_alert.id
+        ))
+        emp.current_risk_score = new_score
+        if new_score >= 60.0:
+            emp.risk_frozen = True
+        db.commit()
+
         alert_out = {
             "event_type": alert_data["event_type"],
             "severity": alert_data["severity"],
@@ -303,6 +323,10 @@ def session_download(body: DownloadIn, db: Session = Depends(get_db)):
         allowed = False
 
     content = FILE_CONTENT.get(file_domain, FILE_CONTENT["sales"]) if allowed else None
+
+    # Embed invisible canary watermark so leaks can be traced back to this employee
+    if content:
+        content = wm_embed(content, body.employee_id, file_domain)
 
     return {"allowed": allowed, "file_content": content, "alert": alert_out}
 
@@ -554,6 +578,8 @@ def get_team(manager_id: str, db: Session = Depends(get_db)):
             "department": m.department,
             "dlp_permission": m.dlp_permission,
             "manager_id": m.manager_id,
+            "current_risk_score": m.current_risk_score or 0.0,
+            "risk_frozen": m.risk_frozen or False,
             "today_downloads": today_dl,
             "recent_alerts": [_fmt_alert(a) for a in alerts],
             "alert_count": db.query(SecurityAlert).filter(
@@ -652,6 +678,153 @@ def get_employee_domains(employee_id: str, db: Session = Depends(get_db)):
         }
         for d in domains
     ]
+
+
+# ── Risk management endpoints ────────────────────────────────────────────────
+
+class RiskActionIn(BaseModel):
+    target_employee_id: str
+    actor_id: str  # who is doing the action
+    reason: Optional[str] = ""
+
+
+@router.get("/risk/{employee_id}")
+def get_risk(employee_id: str, db: Session = Depends(get_db)):
+    from models import RiskAuditLog, RiskApproval
+    emp = db.query(Employee).filter(Employee.employee_id == employee_id).first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    history = db.query(RiskAuditLog).filter(
+        RiskAuditLog.employee_id == employee_id
+    ).order_by(RiskAuditLog.timestamp.desc()).limit(10).all()
+    return {
+        "employee_id": employee_id,
+        "name": emp.name,
+        "current_risk_score": emp.current_risk_score or 0.0,
+        "risk_frozen": emp.risk_frozen or False,
+        "history": [{
+            "id": h.id, "old_score": h.old_score, "new_score": h.new_score,
+            "reason": h.reason, "changed_by": h.changed_by,
+            "alert_id": h.alert_id,
+            "timestamp": h.timestamp.isoformat() if h.timestamp else None
+        } for h in history]
+    }
+
+
+@router.post("/risk/rollback")
+def rollback_risk(body: RiskActionIn, db: Session = Depends(get_db)):
+    """Manager rolls back employee risk to previous checkpoint.
+    Requires CEO to have granted this manager risk approval."""
+    from models import RiskAuditLog, RiskApproval
+    actor = db.query(Employee).filter(Employee.employee_id == body.actor_id).first()
+    target = db.query(Employee).filter(Employee.employee_id == body.target_employee_id).first()
+    if not actor or not target:
+        raise HTTPException(status_code=404, detail="Employee not found")
+
+    # CEO can always rollback; managers need approval
+    if actor.dlp_permission != "restricted":
+        approval = db.query(RiskApproval).filter(
+            RiskApproval.manager_id == body.actor_id,
+            RiskApproval.active == True
+        ).first()
+        if not approval:
+            raise HTTPException(status_code=403, detail="Not approved by CEO to adjust risk scores")
+        # Manager can only rollback their own team
+        if target.manager_id != body.actor_id:
+            raise HTTPException(status_code=403, detail="Can only adjust risk for your direct reports")
+
+    # Find the previous score from audit log
+    last_entry = db.query(RiskAuditLog).filter(
+        RiskAuditLog.employee_id == body.target_employee_id
+    ).order_by(RiskAuditLog.timestamp.desc()).first()
+
+    old_score = target.current_risk_score or 0.0
+    # Roll back to the score BEFORE the last change, minimum 0
+    prev_score = last_entry.old_score if last_entry else 0.0
+
+    db.add(RiskAuditLog(
+        employee_id=body.target_employee_id,
+        old_score=old_score, new_score=prev_score,
+        reason=f"rollback:{body.reason or 'false_positive'}" ,
+        changed_by=body.actor_id, alert_id=None
+    ))
+    target.current_risk_score = prev_score
+    target.risk_frozen = False
+    db.commit()
+    return {"status": "rolled_back", "employee_id": body.target_employee_id,
+            "from_score": old_score, "to_score": prev_score}
+
+
+@router.post("/risk/grant-approval")
+def grant_risk_approval(manager_id: str, ceo_id: str, db: Session = Depends(get_db)):
+    """CEO grants a manager permission to adjust risk scores."""
+    from models import RiskApproval
+    ceo = db.query(Employee).filter(Employee.employee_id == ceo_id).first()
+    if not ceo or ceo.dlp_permission != "restricted":
+        raise HTTPException(status_code=403, detail="Only CEO can grant risk approval")
+    mgr = db.query(Employee).filter(Employee.employee_id == manager_id).first()
+    if not mgr:
+        raise HTTPException(status_code=404, detail="Manager not found")
+    existing = db.query(RiskApproval).filter(
+        RiskApproval.manager_id == manager_id, RiskApproval.active == True
+    ).first()
+    if existing:
+        return {"status": "already_approved", "manager_id": manager_id}
+    db.add(RiskApproval(manager_id=manager_id, granted_by=ceo_id, active=True))
+    db.commit()
+    return {"status": "approved", "manager_id": manager_id, "granted_by": ceo_id}
+
+
+@router.post("/risk/revoke-approval")
+def revoke_risk_approval(manager_id: str, ceo_id: str, db: Session = Depends(get_db)):
+    from models import RiskApproval
+    ceo = db.query(Employee).filter(Employee.employee_id == ceo_id).first()
+    if not ceo or ceo.dlp_permission != "restricted":
+        raise HTTPException(status_code=403, detail="Only CEO can revoke risk approval")
+    db.query(RiskApproval).filter(
+        RiskApproval.manager_id == manager_id
+    ).update({"active": False})
+    db.commit()
+    return {"status": "revoked", "manager_id": manager_id}
+
+
+@router.get("/risk/approvals/list")
+def list_approvals(ceo_id: str, db: Session = Depends(get_db)):
+    from models import RiskApproval
+    ceo = db.query(Employee).filter(Employee.employee_id == ceo_id).first()
+    if not ceo or ceo.dlp_permission != "restricted":
+        raise HTTPException(status_code=403, detail="Only CEO can view approvals")
+    approvals = db.query(RiskApproval).filter(RiskApproval.active == True).all()
+    return [{"manager_id": a.manager_id,
+             "manager_name": (db.query(Employee).filter(Employee.employee_id == a.manager_id).first() or Employee()).name,
+             "granted_by": a.granted_by,
+             "granted_at": a.granted_at.isoformat() if a.granted_at else None} for a in approvals]
+
+
+# ── Forensics: decode a canary mark from leaked text ────────────────────────
+class ForensicsIn(BaseModel):
+    text: str
+
+@router.post("/forensics/decode")
+def forensics_decode(body: ForensicsIn, db: Session = Depends(get_db)):
+    result = wm_decode(body.text)
+    if not result["found"]:
+        return {"found": False, "message": "No canary mark detected in this text."}
+    if result["tampered"]:
+        return {"found": True, "tampered": True,
+                "message": "A mark was found but the signature is invalid — it may have been tampered with."}
+    emp_id = result["employee_id"]
+    emp = db.query(Employee).filter(Employee.employee_id == emp_id).first()
+    return {
+        "found": True,
+        "tampered": False,
+        "employee_id": emp_id,
+        "employee_name": emp.name if emp else "Unknown",
+        "department": emp.department if emp else "Unknown",
+        "role": emp.role if emp else "Unknown",
+        "file_domain": result["file_domain"],
+        "message": f"This document was issued to {emp.name if emp else emp_id} ({emp_id}). The canary signature is genuine.",
+    }
 
 
 # ── Helper ────────────────────────────────────────────────────────────────────

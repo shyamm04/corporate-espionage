@@ -187,6 +187,39 @@
     .table-wrap::-webkit-scrollbar { width: 4px; }
     .table-wrap::-webkit-scrollbar-track { background: #0a0e1a; }
     .table-wrap::-webkit-scrollbar-thumb { background: #334155; border-radius: 2px; }
+
+    /* ── Nav tabs ── */
+    .nav-tabs { display:flex; gap:4px; padding:0 32px; border-bottom:1px solid #1e293b; background:#0f172a; }
+    .nav-tab  { padding:12px 20px; font-size:13px; color:#64748b; cursor:pointer; border-bottom:2px solid transparent; transition:all 0.2s; }
+    .nav-tab:hover { color:#94a3b8; }
+    .nav-tab.active { color:#60a5fa; border-bottom-color:#3b82f6; }
+    .tab-content { display:none; }
+    .tab-content.active { display:block; }
+
+    /* ── Forensics ── */
+    .forensics-wrap { padding:24px 32px; max-width:760px; }
+    .forensics-wrap textarea {
+      width:100%; height:180px; background:#0a0e1a; border:1px solid #1e293b;
+      border-radius:10px; padding:14px; color:#94a3b8; font-family:'Courier New',monospace;
+      font-size:12px; resize:vertical; outline:none; transition:border-color 0.2s;
+    }
+    .forensics-wrap textarea:focus { border-color:#3b82f6; }
+    .btn-scan {
+      margin-top:12px; padding:10px 28px; background:linear-gradient(135deg,#1d4ed8,#3b82f6);
+      border:none; border-radius:8px; color:#fff; font-size:13px; font-weight:600;
+      cursor:pointer; transition:opacity 0.2s;
+    }
+    .btn-scan:hover { opacity:0.85; }
+    .forensics-result { margin-top:20px; }
+    .result-card {
+      padding:20px; border-radius:12px; border:1px solid;
+    }
+    .result-card.found    { background:#052e16; border-color:#166534; }
+    .result-card.notfound { background:#0f172a; border-color:#334155; }
+    .result-card.tampered { background:#450a0a; border-color:#7f1d1d; }
+    .result-row { display:flex; gap:12px; margin-bottom:10px; align-items:center; }
+    .result-label { font-size:11px; color:#475569; text-transform:uppercase; letter-spacing:1px; width:110px; flex-shrink:0; }
+    .result-val   { font-size:13px; color:#e2e8f0; font-family:monospace; }
   </style>
 </head>
 <body>
@@ -230,6 +263,14 @@
   </div>
 </div>
 
+<!-- Nav tabs -->
+<div class="nav-tabs">
+  <div class="nav-tab active" onclick="setTab('alerts',this)">🔒 Alerts</div>
+  <div class="nav-tab" onclick="setTab('forensics',this)">🕵️ Forensics — Leak Tracer</div>
+</div>
+
+<!-- Alerts tab -->
+<div class="tab-content active" id="tab-alerts">
 <!-- Main -->
 <div class="main">
 
@@ -294,9 +335,92 @@
   </div>
 </div>
 
+</div>
+<!-- end tab-alerts -->
+
+<!-- Forensics tab -->
+<div class="tab-content" id="tab-forensics">
+  <div class="forensics-wrap">
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">🕵️ Canary Leak Tracer</div>
+          <div class="panel-sub">Every file downloaded from this system carries an invisible watermark. Paste leaked text below to identify who leaked it.</div>
+        </div>
+      </div>
+      <div style="padding:24px;">
+        <div style="font-size:12px;color:#475569;margin-bottom:10px;">Paste the leaked document text here (the watermark is invisible — it survives copy-paste):</div>
+        <textarea id="forensics-input" placeholder="Paste leaked document content here..."></textarea>
+        <button class="btn-scan" onclick="runForensics()">&#x1F50D; Trace Leak Source</button>
+        <div class="forensics-result" id="forensics-result"></div>
+      </div>
+    </div>
+
+    <div style="margin-top:20px;padding:16px 20px;background:#0f172a;border:1px solid #1e293b;border-radius:12px;">
+      <div style="font-size:12px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px;">How it works</div>
+      <div style="font-size:13px;color:#475569;line-height:1.8;">
+        🔵 Every file served to an employee is silently tagged with their Employee ID using <b style="color:#94a3b8;">invisible Unicode zero-width characters</b>.<br>
+        🔵 The tag also carries an <b style="color:#94a3b8;">HMAC-SHA256 signature</b> — it cannot be forged or transferred to another employee.<br>
+        🔵 The watermark is <b style="color:#94a3b8;">invisible in any viewer</b> but survives copy-paste and re-upload.<br>
+        🔵 If a document leaks externally, paste it here and the system will name the person whose copy it was.
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
   const API = 'http://localhost:8000';
   let selectedAlertId = null;
+
+  // ── Tab switching ────────────────────────────────────────────────────────
+  function setTab(name, el) {
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+    el.classList.add('active');
+  }
+
+  // ── Forensics decode ─────────────────────────────────────────────────────
+  async function runForensics() {
+    const text  = document.getElementById('forensics-input').value;
+    const resEl = document.getElementById('forensics-result');
+    if (!text.trim()) { resEl.innerHTML = '<div style="color:#475569;font-size:13px;">Please paste some text first.</div>'; return; }
+    resEl.innerHTML = '<div style="color:#475569;font-size:13px;">Scanning for canary mark...</div>';
+    try {
+      const r = await fetch(`${API}/dlp/forensics/decode`, {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ text })
+      });
+      const d = await r.json();
+      if (!d.found) {
+        resEl.innerHTML = `<div class="result-card notfound">
+          <div style="font-size:22px;margin-bottom:8px;">&#x274C;</div>
+          <div style="font-size:14px;color:#64748b;">No canary mark found. This document was not issued by SentinelX, or the watermark was destroyed (e.g. retyped or screenshot).</div>
+        </div>`;
+        return;
+      }
+      if (d.tampered) {
+        resEl.innerHTML = `<div class="result-card tampered">
+          <div style="font-size:22px;margin-bottom:8px;">&#x26A0;&#xFE0F;</div>
+          <div style="font-size:14px;color:#f87171;font-weight:600;">Tampered Mark Detected</div>
+          <div style="font-size:13px;color:#fca5a5;margin-top:6px;">${d.message}</div>
+        </div>`;
+        return;
+      }
+      resEl.innerHTML = `<div class="result-card found">
+        <div style="font-size:20px;font-weight:700;color:#4ade80;margin-bottom:16px;">&#x1F534; Leak Source Identified</div>
+        <div class="result-row"><div class="result-label">Employee ID</div><div class="result-val" style="color:#f87171;font-weight:700;font-size:16px;">${d.employee_id}</div></div>
+        <div class="result-row"><div class="result-label">Name</div><div class="result-val">${d.employee_name}</div></div>
+        <div class="result-row"><div class="result-label">Department</div><div class="result-val">${d.department}</div></div>
+        <div class="result-row"><div class="result-label">Role</div><div class="result-val">${d.role}</div></div>
+        <div class="result-row"><div class="result-label">File Domain</div><div class="result-val">${d.file_domain}</div></div>
+        <div class="result-row"><div class="result-label">Signature</div><div class="result-val" style="color:#4ade80;">&#x2705; Genuine &mdash; cannot be forged</div></div>
+        <div style="margin-top:14px;padding:12px;background:#0a0e1a;border-radius:8px;font-size:12px;color:#86efac;">${d.message}</div>
+      </div>`;
+    } catch(e) {
+      resEl.innerHTML = `<div style="color:#f87171;font-size:13px;">Error: ${e.message}</div>`;
+    }
+  }
 
   // ── Fetch summary stats ──────────────────────────────────────────────────
   async function loadSummary() {
