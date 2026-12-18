@@ -64,12 +64,6 @@ router = APIRouter()
 
 def get_db():
     """Resolve the shared project's get_db dependency at request time."""
-    # The standalone runner explicitly selects its local SQLite database. Prefer
-    # it over any unrelated top-level ``database`` module on the Python path.
-    if os.getenv("SENTINELX_LOCAL_DB_URL") and not os.getenv("DATABASE_URL"):
-        local_database = import_module("modules.email_threat.local_db")
-        yield from local_database.get_db()
-        return
     candidates = ("database", "backend.database")
     for module_name in candidates:
         try:
@@ -109,13 +103,6 @@ def _enum_text(value) -> str:
 
 def _shared_alert_model(db: Any = None):
     """Find the existing shared SQLAlchemy model without modifying shared files."""
-    if callable(getattr(db, "get_bind", None)):
-        try:
-            if db.get_bind().dialect.name == "sqlite":
-                module = import_module("modules.email_threat.local_db")
-                return getattr(module, "SecurityAlert")
-        except (ImportError, AttributeError):
-            pass
     for module_name in ("models", "backend.models"):
         try:
             module = import_module(module_name)
@@ -124,6 +111,13 @@ def _shared_alert_model(db: Any = None):
         model = getattr(module, "SecurityAlert", None)
         if model is not None:
             return model
+    if callable(getattr(db, "get_bind", None)):
+        try:
+            if db.get_bind().dialect.name == "sqlite":
+                module = import_module("modules.email_threat.local_db")
+                return getattr(module, "SecurityAlert")
+        except (ImportError, AttributeError):
+            pass
     return None
 
 
