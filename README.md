@@ -9,7 +9,6 @@ backend/
 ├── schemas.py        # Shared Pydantic schemas (DO NOT MODIFY without team discussion)
 ├── modules/
 │   ├── dlp/          # Member 1 - Confidential data protection
-│   ├── email_threat/ # Member 2 - Phishing detection
 │   ├── network_ids/  # Member 3 - Unauthorized access detection
 │   └── ueba/         # Member 4 - Insider threat analytics
 └── core/             # Shared alert correlation (Member 4 leads)
@@ -55,13 +54,14 @@ python -m uvicorn main:app --reload
 - `backend/modules/dlp/router.py`     — `/dlp/*` endpoints
 
 ### Member 2 (Email Threat)
-- Work inside `backend/modules/email_threat/`
-- Implemented in `__init__.py`, `features.py`, `image_scan.py`, `model.py`, `service.py`, and `api.py`
-- Integrated router endpoints: `GET /email_threat/health`, `GET /email_threat/ui`, `POST /email_threat/analyze`, `POST /email_threat/inspect-urls`, and `GET /email_threat/alerts`
-- Suspicious and phishing results are saved to the shared `security_alerts` table (`module=email_threat`); clean results are returned without creating an alert row
-- The UI is served from `/email_threat/ui`; uploads accept at most 3 PNG/JPEG/WEBP images, up to 4 MB each
-- OCR requires the Tesseract executable in addition to the Python dependencies (macOS/Homebrew: `brew install tesseract`); without it, images are validated but image text is not extracted
-- The `email_threat` router is registered in `backend/main.py`
+- Full implementation is in `backend/modules/email_threat/`; `backend/main.py` mounts both the detailed analysis API and shared `/email/*` alert routes.
+- Run `python -m uvicorn main:app --reload` from `backend/`, then open `http://localhost:8000/api/email_threat/ui` or `/docs`.
+- For an isolated Member 2 demo instead, run `python member2_standalone.py` from `backend/`; it uses an ignored local SQLite database unless a shared database is configured.
+- The analyzer checks sender, message text, URLs, attachments, images/OCR, and optional employee-directory mismatches. It reports model confidence, suspicious-level percentage, heuristic threat score, and a safe/unsafe meter. Scores are advisory, not calibrated probabilities.
+- Directory lookup is opt-in (`SENTINELX_ENABLE_EMPLOYEE_LOOKUP=true`) and requires an authorized CSV/XLSX path in `SENTINELX_EMPLOYEE_DIRECTORY`; only exact unique employee IDs return records.
+- Suspicious and phishing results are mirrored to the shared `security_alerts` table. Face scanning detects/counts face presence only and does not identify people. Supplied SPF/DKIM/DMARC header claims are unverified.
+- Run module tests from `backend/` with `python -m unittest discover -s tests -v`. The generated classifier artifact can be rebuilt with `python train_email_model.py` from `backend/`.
+- Do not commit the supplied employee workbook or local email-alert database: they can contain sensitive personal/message data. The blank CSV template, synthetic sample messages, code, tests, and generated synthetic model artifact are included.
 
 ### Member 3 (Network IDS)
 - Work inside `backend/modules/network_ids/`
@@ -96,5 +96,5 @@ python -m uvicorn main:app --reload
 - Branch naming: `member-1-dlp`, `member-2-email`, `member-3-network`, `member-4-ueba`
 - Merge into `master` only after testing
 
-## Member 2 module usage
-Start the backend from `backend/` with `python -m uvicorn main:app --reload`, then open `http://localhost:8000/email_threat/ui`. API docs are available at `http://localhost:8000/docs`.
+## Backend usage
+Start the backend from `backend/` with `python -m uvicorn main:app --reload`. API docs are available at `http://localhost:8000/docs`.

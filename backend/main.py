@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from database import engine, Base
 from modules.dlp.router import router as dlp_router
 from modules.email_threat.api import router as email_router
+from modules.email_threat.router import router as shared_email_router
 # Member 3 adds: from modules.network_ids.router import router as network_router
 # Member 4 adds: from modules.ueba.router import router as ueba_router
 
@@ -19,6 +20,7 @@ app.add_middleware(
 
 app.include_router(dlp_router)
 app.include_router(email_router)
+app.include_router(shared_email_router)
 # app.include_router(network_router)
 # app.include_router(ueba_router)
 
