@@ -64,40 +64,52 @@ def download_employee_directory_template():
                         filename="employee_directory_template.csv")
 
 
-def require_manager_employee_lookup_access(
+def require_employee_lookup_access(
         credentials: Optional[HTTPBasicCredentials] = Depends(employee_lookup_security)) -> str:
-    """Allow only the one configured manager account to read directory records."""
-    username = os.getenv("SENTINELX_EMPLOYEE_LOOKUP_USERNAME", "")
-    password = os.getenv("SENTINELX_EMPLOYEE_LOOKUP_PASSWORD", "")
-    if not username or len(password) < 16:
+    """Allow only explicitly configured host/manager accounts to read directory records."""
+    accounts = (
+        ("host", os.getenv("SENTINELX_EMPLOYEE_LOOKUP_HOST_USERNAME", ""),
+         os.getenv("SENTINELX_EMPLOYEE_LOOKUP_HOST_PASSWORD", "")),
+        ("manager", os.getenv("SENTINELX_EMPLOYEE_LOOKUP_MANAGER_USERNAME", ""),
+         os.getenv("SENTINELX_EMPLOYEE_LOOKUP_MANAGER_PASSWORD", "")),
+    )
+    configured_usernames = [username for _, username, _ in accounts]
+    configured_passwords = [password for _, _, password in accounts]
+    if (any(not username or len(password) < 16 for _, username, password in accounts)
+            or len(set(configured_usernames)) != len(configured_usernames)
+            or len(set(configured_passwords)) != len(configured_passwords)):
         raise HTTPException(
             status_code=503,
-            detail="Manager-only employee lookup is not configured; set its username and a password of at least 16 characters.",
+            detail="Employee lookup access is not securely configured; set distinct host and manager usernames and passwords (passwords must be at least 16 characters).",
         )
     if credentials is None:
         raise HTTPException(
             status_code=401,
-            detail="Manager login is required to access employee details.",
+            detail="Host or manager credentials are required.",
             headers={"WWW-Authenticate": "Basic"},
         )
 
-    username_matches = secrets.compare_digest(
-        credentials.username.encode("utf-8"), username.encode("utf-8"))
-    password_matches = secrets.compare_digest(
-        credentials.password.encode("utf-8"), password.encode("utf-8"))
-    if not (username_matches and password_matches):
+    supplied_username = credentials.username.encode("utf-8")
+    supplied_password = credentials.password.encode("utf-8")
+    matched_role = None
+    for role, username, password in accounts:
+        username_matches = secrets.compare_digest(supplied_username, username.encode("utf-8"))
+        password_matches = secrets.compare_digest(supplied_password, password.encode("utf-8"))
+        if username_matches and password_matches:
+            matched_role = role
+    if matched_role is None:
         raise HTTPException(
             status_code=401,
-            detail="Invalid manager username or password.",
+            detail="Invalid host or manager credentials.",
             headers={"WWW-Authenticate": "Basic"},
         )
-    return "manager"
+    return matched_role
 
 
 @router.get("/employees/{employee_id}")
 def get_employee(employee_id: str,
-                 _authorized_role: str = Depends(require_manager_employee_lookup_access)):
-    """Look up an exact ID only after manager authentication and explicit opt-in."""
+                 _authorized_role: str = Depends(require_employee_lookup_access)):
+    """Look up an exact ID only after host/manager authentication and explicit opt-in."""
     if os.getenv("SENTINELX_ENABLE_EMPLOYEE_LOOKUP", "").lower() != "true":
         raise HTTPException(status_code=404, detail="Employee lookup is not enabled.")
     if len(employee_id) > 100:

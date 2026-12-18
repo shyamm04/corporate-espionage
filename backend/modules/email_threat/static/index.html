@@ -171,8 +171,8 @@ input:focus,textarea:focus{border-color:rgba(94,234,212,.72);background:#101a20;
 <dialog id="employee-auth-dialog" aria-labelledby="employee-auth-title">
   <form id="employee-auth-form" method="dialog">
     <h2 id="employee-auth-title">Restricted employee directory</h2>
-    <p>Only the designated manager can view employee details.</p>
-    <label for="employee-auth-username">Manager username</label>
+    <p>Only the configured host or manager account can view employee details.</p>
+    <label for="employee-auth-username">Host / manager username</label>
     <input id="employee-auth-username" autocomplete="username" required>
     <label for="employee-auth-password">Password</label>
     <input id="employee-auth-password" type="password" autocomplete="current-password" required>
@@ -231,7 +231,7 @@ async function lookupEmployee(){
       });
     }
     const data=await response.json();
-    if(!response.ok)throw new Error(response.status===401?"Invalid manager username or password.":data.detail||"Employee lookup unavailable");
+    if(!response.ok)throw new Error(response.status===401?"Invalid host/manager credentials.":data.detail||"Employee lookup unavailable");
     const employee=data.employee;
     status.className="sender-check verified";status.textContent="Exact ID found in the configured directory.";
     if(employee.email){$("sender").value=employee.email;inspectLiveSender()}
