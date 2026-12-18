@@ -180,6 +180,27 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         logger.error("DLP table creation failed: %s", exc)
 
+    # --- Sentinel Communicator init ---
+    try:
+        # Ensure Member4 backend is importable (may already be on path)
+        import sys, os as _os
+        _m4 = _os.path.join(_os.path.dirname(_os.path.dirname(__file__)), "Member 4", "backend")
+        if _m4 not in sys.path:
+            sys.path.insert(0, _m4)
+        from db import SessionLocal as CommSession
+        from modules.communicator.db_init import init_communicator_tables
+        from modules.communicator.seed import seed_demo_users
+        db2 = CommSession()
+        try:
+            init_communicator_tables(db2)
+            seed_demo_users(db2)
+        finally:
+            db2.close()
+        logger.info("Sentinel Communicator initialised")
+    except Exception as exc:
+        import traceback
+        logger.error("Communicator initialisation failed: %s\n%s", exc, traceback.format_exc())
+
     yield
 
 
@@ -223,6 +244,16 @@ try:
     logger.info("UEBA router mounted at /api/ueba")
 except Exception as exc:
     logger.error("Failed to mount UEBA router: %s", exc)
+
+# ---------------------------------------------------------------------------
+# Mount Sentinel Communicator router
+# ---------------------------------------------------------------------------
+try:
+    from modules.communicator.router import router as comm_router
+    app.include_router(comm_router)
+    logger.info("Communicator router mounted at /api/comm")
+except Exception as exc:
+    logger.error("Failed to mount Communicator router: %s", exc)
 
 # ---------------------------------------------------------------------------
 # Health endpoint
