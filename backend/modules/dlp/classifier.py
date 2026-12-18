@@ -7,10 +7,11 @@ CLASSIFICATION_LEVELS = {
 
 # Keywords that determine file classification level
 CLASSIFICATION_KEYWORDS = {
-    "restricted":   ["restricted", "secret", "top_secret"],
+    "restricted":   ["restricted", "secret", "top_secret", "strategy", "board", "acquisition"],
     "confidential": ["confidential", "salary", "payroll", "contract", "client", "revenue",
-                     "forecast", "quarterly", "annual_report", "pricing"],
-    "internal":     ["internal", "draft", "wip", "memo"],
+                     "forecast", "audit", "tax", "pricing", "performance", "review"],
+    "internal":     ["internal", "draft", "wip", "memo", "report", "budget", "pipeline",
+                     "records", "recruitment", "licenses", "infrastructure", "network"],
 }
 
 # Keywords that determine file domain

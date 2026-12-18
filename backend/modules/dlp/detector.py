@@ -37,14 +37,18 @@ def check_domain_access(employee_id: str, file_domain: str, access_time: datetim
 
     # Check if domain was added AFTER the access (cover-up detection)
     # Only flag if domain was assigned within the last 10 minutes AND after access
+    # AND the domain was not seeded (assigned_at is more than 1 day old = seeded)
     assigned_at = domain_record.assigned_at
-    if assigned_at and assigned_at.tzinfo is None:
+    if assigned_at is None:
+        return {"allowed": True, "domain_added_after_access": False}
+    if assigned_at.tzinfo is None:
         assigned_at = assigned_at.replace(tzinfo=timezone.utc)
     if access_time.tzinfo is None:
         access_time = access_time.replace(tzinfo=timezone.utc)
 
     now = datetime.now(timezone.utc)
-    recently_assigned = (now - assigned_at).total_seconds() < 600  # within 10 mins
+    # Only flag coverup if domain was assigned AFTER the access AND within 10 mins of now
+    recently_assigned = (now - assigned_at).total_seconds() < 600
     added_after = assigned_at > access_time and recently_assigned
     return {"allowed": True, "domain_added_after_access": added_after}
 

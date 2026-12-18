@@ -63,6 +63,7 @@ print("   [OK] Employees done")
 
 # ── 2. Employee domains ───────────────────────────────────────────────────────
 print("[2] Seeding employee domains...")
+now = datetime.now(timezone.utc)
 # CEO sees all domains
 # Managers see their dept domain + management
 # Employees see only their dept domain
@@ -90,7 +91,8 @@ for emp_id, domains in domain_assignments.items():
         "EMP004"
     )
     for domain in domains:
-        db.add(EmployeeDomain(employee_id=emp_id, domain=domain, assigned_by=assigner))
+        db.add(EmployeeDomain(employee_id=emp_id, domain=domain, assigned_by=assigner,
+                              assigned_at=now - timedelta(days=30)))
 db.commit()
 print("   [OK] Domains done")
 
@@ -255,8 +257,8 @@ print("[8] Seeding demo security alerts...")
 db.query(SecurityAlert).delete()
 db.commit()
 
-daytime   = now.replace(hour=10, minute=0, second=0, microsecond=0)
-nighttime = now.replace(hour=2,  minute=0, second=0, microsecond=0)
+daytime   = (now - timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
+nighttime = (now - timedelta(days=1)).replace(hour=2,  minute=0, second=0, microsecond=0)
 
 # Fresh Bengaluru login for EMP102 so impossible_travel fires
 db.add(LoginEvent(

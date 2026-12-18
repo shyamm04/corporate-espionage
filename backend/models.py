@@ -20,8 +20,11 @@ class Employee(Base):
     name          = Column(String)
     department    = Column(String)
     role          = Column(String)
-    dlp_permission = Column(String, default="public")  # public / internal / confidential / restricted
+    dlp_permission = Column(String, default="public")
     password_hash  = Column(String, nullable=True)
+    manager_id     = Column(String, nullable=True)
+    current_risk_score = Column(Float, default=0.0)  # rolling risk score 0-100
+    risk_frozen    = Column(Boolean, default=False)   # True = manager approved, block downloads
 
 class EmployeeDomain(Base):
     """Which data domains each employee is authorized to access."""
@@ -103,3 +106,24 @@ class RiskScore(Base):
     score                = Column(Float)
     contributing_modules = Column(JSON)
     timestamp            = Column(DateTime, server_default=func.now())
+
+class RiskAuditLog(Base):
+    """Tracks every risk score change — rollback uses this history."""
+    __tablename__ = "risk_audit_log"
+    id            = Column(Integer, primary_key=True, autoincrement=True)
+    employee_id   = Column(String)
+    old_score     = Column(Float)
+    new_score     = Column(Float)
+    reason        = Column(String)   # 'alert_triggered' / 'manager_rollback' / 'ceo_reset'
+    changed_by    = Column(String)   # employee_id of who made the change
+    alert_id      = Column(Integer, nullable=True)
+    timestamp     = Column(DateTime, server_default=func.now())
+
+class RiskApproval(Base):
+    """CEO grants a manager permission to adjust risk scores for their team."""
+    __tablename__ = "risk_approvals"
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    manager_id  = Column(String)   # who is approved to adjust
+    granted_by  = Column(String)   # CEO employee_id
+    active      = Column(Boolean, default=True)
+    granted_at  = Column(DateTime, server_default=func.now())
