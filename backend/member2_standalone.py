@@ -7,6 +7,10 @@ from contextlib import asynccontextmanager
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+
 LOCAL_DATABASE = Path(__file__).resolve().parent / "sentinelx_email_alerts.db"
 if not os.getenv("SENTINELX_LOCAL_DB_URL") and not os.getenv("DATABASE_URL"):
     os.environ["SENTINELX_LOCAL_DB_URL"] = f"sqlite:///{LOCAL_DATABASE}"

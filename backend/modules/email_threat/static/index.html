@@ -112,6 +112,8 @@ pre{max-height:180px;overflow:auto;padding:12px;border:1px solid #243248;border-
 .employee-record div{display:flex;justify-content:space-between;gap:12px;padding:5px 3px;border-bottom:1px solid rgba(92,173,174,.12);font-size:11px}
 .employee-record div:last-child{border-bottom:0}.employee-record span{color:var(--mute);text-transform:capitalize}.employee-record strong{color:var(--ink);text-align:right;overflow-wrap:anywhere}
 @media(max-width:520px){.lookup-row{align-items:stretch;flex-direction:column}.lookup-row button{width:100%}.employee-record div{align-items:flex-start;flex-direction:column}.employee-record strong{text-align:left}}
+dialog{width:min(420px,calc(100% - 32px));border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:24px;box-shadow:0 24px 80px #000b}
+dialog::backdrop{background:#03070bcc;backdrop-filter:blur(4px)}dialog h2{margin:0 0 6px;font-size:18px}dialog p{margin:0 0 14px;color:var(--mute);font-size:12px}dialog label{display:block;margin:12px 0 6px}dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:20px 0 0}
 /* Modern dark security-console theme */
 :root{color-scheme:dark;--bg:#0b0f14;--panel:#131a22;--panel-hi:#19232d;--ink:#edf3f7;--mute:#91a1ae;--line:#293844;--cyan:#5eead4;--lime:#a3e635;--ok:#6ee7a8;--warn:#fbbf60;--bad:#fb7185}
 body{background:radial-gradient(ellipse at 82% 0%,rgba(45,212,191,.13),transparent 34%),radial-gradient(ellipse at 5% 90%,rgba(163,230,53,.07),transparent 30%),linear-gradient(145deg,#090d12,#0d141b 58%,#0a1016)}
@@ -154,7 +156,7 @@ input:focus,textarea:focus{border-color:rgba(94,234,212,.72);background:#101a20;
         </div>
         <div class="field"><label for="att">Attachments <small>COMMA-SEPARATED NAMES</small></label><input id="att" autocomplete="off" placeholder="invoice.pdf.exe, form.html"></div>
         <div class="field"><label for="images">Image attachments <small>PNG / JPEG / WEBP · MAX 3, 4 MB EACH</small></label><div class="upload-box"><input id="images" type="file" accept="image/png,image/jpeg,image/webp" multiple><p class="upload-hint">Local OCR checks embedded text and URLs; local face detection only counts visible faces and never identifies anyone.</p></div><p class="live-empty" id="image-list">No images selected.</p></div>
-        <div class="field-row"><div class="field"><label for="emp">Employee ID</label><div class="lookup-row"><input id="emp" placeholder="Enter exact employee ID" autocomplete="off"><button class="secondary" id="lookup-employee" type="button">Fetch directory record</button></div><a class="micro template-link" href="/api/email_threat/employee-directory-template" download>Download employee CSV template</a><p class="sender-check" id="employee-lookup-status" aria-live="polite">Employee details load only from your configured directory; nothing is guessed.</p><div id="employee-record" class="employee-record" hidden></div></div><div class="field" aria-hidden="true"><label>Privacy</label><input value="Local analysis" disabled></div></div>
+        <div class="field-row"><div class="field"><label for="emp">Employee ID</label><div class="lookup-row"><input id="emp" placeholder="Enter exact employee ID" autocomplete="off"><button class="secondary" id="lookup-employee" type="button">Fetch directory record</button></div><a class="micro template-link" href="/api/email_threat/employee-directory-template" download>Download employee CSV template</a><p class="sender-check" id="employee-lookup-status" aria-live="polite">Sign in or register. A manager must approve new accounts before limited employee details are available.</p><div class="actions"><button class="secondary" id="auth-login" type="button">User / manager login</button><button class="secondary" id="auth-register" type="button">Register</button><button class="secondary" id="auth-logout" type="button" hidden>Sign out</button></div><div id="manager-controls" class="employee-record" hidden><strong>Manager approvals</strong><button class="secondary" id="refresh-pending-users" type="button">Refresh</button><div id="pending-users"></div></div><div id="employee-record" class="employee-record" hidden></div></div><div class="field" aria-hidden="true"><label>Privacy</label><input value="Local analysis" disabled></div></div>
         <div class="actions"><button class="primary" id="go"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.64 5.64l2.12 2.12m8.48 8.48 2.12 2.12m0-12.72-2.12 2.12m-8.48 8.48-2.12 2.12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.7"/></svg>Run threat analysis</button><button class="secondary" id="demo">Load phishing sample</button></div>
         <p class="privacy-note"><span>●</span> Message content is sent to this app's local analysis API.</p>
       </div>
@@ -166,12 +168,93 @@ input:focus,textarea:focus{border-color:rgba(94,234,212,.72);background:#101a20;
   </main>
   <footer class="footer"><span>SentinelX · Email threat detection</span><span>Secure by design / Stay vigilant</span></footer>
 </div>
+<dialog id="employee-auth-dialog" aria-labelledby="employee-auth-title">
+  <form id="employee-auth-form">
+    <h2 id="employee-auth-title">Employee directory account</h2>
+    <p id="employee-auth-help">Sign in, or register for manager approval. Approved users see limited fields; the manager sees complete records.</p>
+    <label for="employee-auth-username">Username</label>
+    <input id="employee-auth-username" autocomplete="username" required>
+    <label for="employee-auth-password">Password</label>
+    <input id="employee-auth-password" type="password" autocomplete="current-password" minlength="12" required>
+    <div id="employee-auth-confirm-wrap" hidden><label for="employee-auth-confirm">Confirm password</label><input id="employee-auth-confirm" type="password" minlength="12"></div>
+    <p id="employee-auth-error" class="err" hidden></p>
+    <menu><button class="secondary" id="employee-auth-switch" type="button">Need an account? Register</button><button class="secondary" id="employee-auth-cancel" type="button">Cancel</button><button class="primary" id="employee-auth-submit" type="submit">Sign in</button></menu>
+  </form>
+</dialog>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>\"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let urlTimer;
 let senderTimer;
-let employeeLookupTimer;
+function setAuthMode(mode){
+  $("employee-auth-dialog").dataset.mode=mode;
+  $("employee-auth-title").textContent=mode==="register"?"Create user account":"Sign in to employee directory";
+  $("employee-auth-help").textContent=mode==="register"?"Registration requires manager approval. Approved users see limited fields; the manager sees complete records.":"Sign in to access approved employee details. New users can register and then wait for manager approval.";
+  $("employee-auth-submit").textContent=mode==="register"?"Register":"Sign in";
+  $("employee-auth-switch").textContent=mode==="register"?"Already registered? Sign in":"Need an account? Register";
+  $("employee-auth-password").autocomplete=mode==="register"?"new-password":"current-password";
+  $("employee-auth-confirm-wrap").hidden=mode!=="register";
+  $("employee-auth-confirm").required=mode==="register";
+  $("employee-auth-error").hidden=true;
+}
+function openAccountDialog(mode="login"){
+  const dialog=$("employee-auth-dialog");
+  setAuthMode(mode);$("employee-auth-username").value="";$("employee-auth-password").value="";$("employee-auth-confirm").value="";
+  return new Promise(resolve=>{
+    dialog.addEventListener("close",function onClose(){
+      dialog.removeEventListener("close",onClose);
+      resolve(dialog.returnValue?JSON.parse(dialog.returnValue):null);
+      $("employee-auth-password").value="";$("employee-auth-confirm").value="";
+    },{once:true});
+    dialog.showModal();$("employee-auth-username").focus();
+  });
+}
+$("employee-auth-form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const mode=$("employee-auth-dialog").dataset.mode;
+  const username=$("employee-auth-username").value.trim();
+  const password=$("employee-auth-password").value;
+  const error=$("employee-auth-error");
+  error.hidden=true;
+  if(mode==="register"&&password!==$("employee-auth-confirm").value){error.textContent="Passwords do not match.";error.hidden=false;return}
+  try{
+    const response=await fetch(`/api/email_threat/auth/${mode}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,password})});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.detail||"Authentication failed.");
+    $("employee-auth-dialog").close(JSON.stringify({...data,registered:mode==="register"}));
+  }catch(err){error.textContent=err.message;error.hidden=false}
+});
+$("employee-auth-cancel").addEventListener("click",()=>$("employee-auth-dialog").close());
+$("employee-auth-switch").addEventListener("click",()=>setAuthMode($("employee-auth-dialog").dataset.mode==="register"?"login":"register"));
+$("auth-login").addEventListener("click",()=>openAccountDialog("login").then(result=>result&&refreshAccountStatus()));
+$("auth-register").addEventListener("click",()=>openAccountDialog("register").then(result=>{if(result)$("employee-lookup-status").textContent=result.message}));
+$("auth-logout").addEventListener("click",async()=>{await fetch("/api/email_threat/auth/logout",{method:"POST"});$("employee-record").hidden=true;refreshAccountStatus()});
+async function refreshManagerQueue(){
+  const panel=$("manager-controls"),list=$("pending-users");
+  try{
+    const response=await fetch("/api/email_threat/auth/pending-users");
+    if(!response.ok){panel.hidden=true;return}
+    const data=await response.json();panel.hidden=false;
+    list.innerHTML=data.users.length?data.users.map(user=>`<div><span>${esc(user.username)} · ${esc(user.created_at)}</span><strong><button type="button" data-action="approve" data-user="${esc(user.username)}">Approve</button> <button type="button" data-action="deny" data-user="${esc(user.username)}">Deny</button></strong></div>`).join(""):"<p>No pending registrations.</p>";
+  }catch(_){panel.hidden=true}
+}
+$("refresh-pending-users").addEventListener("click",refreshManagerQueue);
+$("pending-users").addEventListener("click",async event=>{
+  const button=event.target.closest("button[data-action]");if(!button)return;
+  const response=await fetch(`/api/email_threat/auth/${button.dataset.action}-user`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:button.dataset.user})});
+  if(response.ok)refreshManagerQueue();
+});
+async function refreshAccountStatus(){
+  const status=$("employee-lookup-status");
+  const response=await fetch("/api/email_threat/auth/me");
+  if(!response.ok){$("auth-logout").hidden=true;$("manager-controls").hidden=true;status.textContent="Sign in or register. A manager must approve new accounts before limited employee details are available.";return null}
+  const account=await response.json();
+  $("auth-logout").hidden=false;$("auth-login").hidden=true;$("auth-register").hidden=true;
+  status.textContent=`Signed in as ${account.username} (${account.role}). ${account.role==="user"?"Approved users see limited employee fields.":"Manager account can view complete records and approve users."}`;
+  if(account.role==="manager")refreshManagerQueue();
+  return account;
+}
+refreshAccountStatus();
 async function inspectLiveSender(){
   const sender=$("sender").value.trim();
   const employeeId=$("emp").value.trim();
@@ -181,7 +264,7 @@ async function inspectLiveSender(){
   try{
     const response=await fetch("/api/email_threat/inspect-sender",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sender,employee_id:employeeId})});
     const data=await response.json();
-    if(!response.ok)throw new Error(data.detail||"Sender check unavailable");
+    if(!response.ok)throw new Error(response.status===401?"Sign in to verify against the employee directory.":data.detail||"Sender check unavailable");
     status.className=`sender-check ${data.status==="verified"?"verified":data.status==="review"?"review":""}`;
     status.textContent=data.message;
   }catch(error){status.className="sender-check review";status.textContent=error.message}
@@ -195,7 +278,14 @@ async function lookupEmployee(){
   if(!employeeId){status.className="sender-check review";status.textContent="Enter an employee ID to look up.";return}
   status.className="sender-check";status.textContent="Fetching exact directory record…";
   try{
-    const response=await fetch(`/api/email_threat/employees/${encodeURIComponent(employeeId)}`);
+    let response=await fetch(`/api/email_threat/employees/${encodeURIComponent(employeeId)}`);
+    if(response.status===401){
+      const authResult=await openAccountDialog("login");
+      if(!authResult){status.textContent="Login cancelled.";return}
+      if(authResult.registered){status.textContent=authResult.message;return}
+      await refreshAccountStatus();
+      response=await fetch(`/api/email_threat/employees/${encodeURIComponent(employeeId)}`);
+    }
     const data=await response.json();
     if(!response.ok)throw new Error(data.detail||"Employee lookup unavailable");
     const employee=data.employee;
@@ -207,7 +297,6 @@ async function lookupEmployee(){
 }
 $("lookup-employee").addEventListener("click",lookupEmployee);
 $("emp").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();lookupEmployee()}});
-$("emp").addEventListener("input",()=>{clearTimeout(employeeLookupTimer);employeeLookupTimer=setTimeout(lookupEmployee,500)});
 async function inspectLiveUrls(){
   const text=`${$("subject").value}\n${$("body").value}`.trim();
   if(!text){$("url-status").textContent="Waiting for text";$("url-empty").hidden=false;$("url-empty").textContent="URLs in the subject and message will be checked as you type. Links are analyzed locally; the app does not open them.";$("url-list").innerHTML="";return}
