@@ -826,15 +826,52 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.25)}
   </div>
 </section>
 
-<!-- ═══════════ EMAIL THREATS (not connected) ═══════════ -->
+<!-- ═══════════ EMAIL THREATS ═══════════ -->
 <section class="page" id="pg-email" aria-label="Email Threat Detection">
-  <div class="pg-header"><div class="pg-header-left"><div class="pg-title">Email Threat Detection</div><div class="pg-desc">Detects malicious attachments, phishing links, and suspicious email patterns.</div></div></div>
-  <div class="card"><div class="empty-state" style="padding:4rem">
-    <div class="empty-icon">✉</div>
-    <h3>Module Not Connected</h3>
-    <p>The Email Threat Detection module has no active endpoints in this prototype. When connected, this page will show phishing alerts, attachment analysis, and sender reputation scores.</p>
-    <div style="margin-top:1rem"><span class="badge email_threat">Email Threat</span> <span class="kpi-label">Coming soon</span></div>
-  </div></div>
+  <div class="pg-header">
+    <div class="pg-header-left">
+      <div class="pg-title" style="color:var(--email,#0284C7)">✉ Email Threat Detection</div>
+      <div class="pg-desc">Member 2 ML module — TF-IDF + MLP classifier · Detects phishing, sender impersonation and malicious links.</div>
+    </div>
+    <div class="pg-header-right">
+      <span id="emailStatusChip" class="status-op" style="font-size:.72rem">● Loading…</span>
+      <button class="btn btn-secondary btn-sm" onclick="loadEmailPage()">↺ Refresh</button>
+    </div>
+  </div>
+
+  <!-- KPI row -->
+  <div class="g4" style="margin-bottom:1.25rem" id="emailKpiRow">
+    <div class="kpi-card danger"><div class="kpi-icon" style="background:var(--risk-hi-bg);color:var(--risk-hi)">🎣</div><div class="kpi-label">Total Alerts</div><div class="kpi-value" id="em-total">—</div></div>
+    <div class="kpi-card danger"><div class="kpi-icon" style="background:var(--risk-hi-bg);color:var(--risk-hi)">⚠</div><div class="kpi-label">High / Critical</div><div class="kpi-value" id="em-high">—</div></div>
+    <div class="kpi-card warning"><div class="kpi-icon" style="background:var(--risk-me-bg);color:var(--risk-me)">🕵</div><div class="kpi-label">Phishing Detected</div><div class="kpi-value" id="em-phish">—</div></div>
+    <div class="kpi-card"><div class="kpi-icon" style="background:var(--risk-me-bg);color:var(--risk-me)">👁</div><div class="kpi-label">Suspicious</div><div class="kpi-value" id="em-susp">—</div></div>
+  </div>
+
+  <div class="g2" style="margin-bottom:1.25rem">
+    <!-- Analyze panel -->
+    <div class="card">
+      <div class="card-header"><span class="card-title" style="color:var(--email,#0284C7)">🔍 Analyze Email</span></div>
+      <div class="card-body">
+        <div class="form-row"><label class="form-label">Sender</label><input class="form-input" id="em-sender" placeholder="name@example.com"/></div>
+        <div class="form-row"><label class="form-label">Subject</label><input class="form-input" id="em-subject" placeholder="Email subject line"/></div>
+        <div class="form-row"><label class="form-label">Body</label><textarea class="form-input" id="em-body" rows="4" placeholder="Email body content…" style="resize:vertical"></textarea></div>
+        <div class="form-row"><label class="form-label">Employee ID</label><input class="form-input" id="em-empid" value="EMP104" style="max-width:160px"/></div>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem">
+          <button class="btn btn-secondary btn-sm" onclick="emailPreset('phishing')">🎣 Phishing preset</button>
+          <button class="btn btn-secondary btn-sm" onclick="emailPreset('suspicious')">🕵 Suspicious preset</button>
+          <button class="btn btn-secondary btn-sm" onclick="emailPreset('legit')">✉ Legitimate preset</button>
+        </div>
+        <button class="btn btn-primary" id="emailAnalyzeBtn" onclick="emailAnalyze()">🔍 Analyze Email</button>
+        <div id="emailResult" style="display:none;margin-top:1rem"></div>
+      </div>
+    </div>
+
+    <!-- Alerts table -->
+    <div class="card">
+      <div class="card-header"><span class="card-title" style="color:var(--email,#0284C7)">✉ Email Threat Alerts</span></div>
+      <div class="tbl-container tbl-wrap" style="max-height:400px"><div id="emailTableWrap"><div class="empty-state"><p>Loading…</p></div></div></div>
+    </div>
+  </div>
 </section>
 
 <!-- ═══════════ NETWORK IDS (not connected) ═══════════ -->
@@ -1203,6 +1240,7 @@ function nav(page) {
   if (page==='alerts')    loadAllAlerts();
   if (page==='investigations') renderKanban();
   if (page==='dlp')       loadDLP();
+  if (page==='email')     loadEmailPage();
   if (page==='ueba')      renderUEBAAnalytics();
   if (page==='audit')     renderAudit();
   if (page==='communicator' && typeof commLoadAll === 'function' && COMM.me) commLoadAll();
@@ -2220,6 +2258,150 @@ function startPolling() {
   startPolling();
   setTimeout(loadEmployees,1000);
 })();
+
+/* ═══════════════════════════════════════════════════════
+   EMAIL THREAT DETECTION — Member 2 Integration
+═══════════════════════════════════════════════════════ */
+const EMAIL_API = 'http://localhost:8000/api/email_threat';
+
+async function loadEmailPage() {
+  await Promise.allSettled([loadEmailSummary(), loadEmailAlerts()]);
+}
+
+async function loadEmailSummary() {
+  try {
+    const s = await fetch(EMAIL_API+'/summary').then(r=>r.json());
+    countUp('em-total', s.total_alerts||0);
+    countUp('em-high',  s.high||0);
+    countUp('em-phish', s.phishing||0);
+    countUp('em-susp',  s.suspicious||0);
+    document.getElementById('emailStatusChip').className='status-op';
+    document.getElementById('emailStatusChip').textContent='● Operational';
+  } catch(e) {
+    document.getElementById('emailStatusChip').className='status-unavail';
+    document.getElementById('emailStatusChip').textContent='✗ Unavailable';
+  }
+}
+
+async function loadEmailAlerts() {
+  try {
+    const alerts = await fetch(EMAIL_API+'/alerts').then(r=>r.json());
+    renderEmailTable(alerts);
+  } catch(e) {
+    document.getElementById('emailTableWrap').innerHTML=`<div class="error-box">Load error: ${e.message}</div>`;
+  }
+}
+
+function renderEmailTable(alerts) {
+  if (!alerts.length) {
+    document.getElementById('emailTableWrap').innerHTML='<div class="empty-state"><div class="empty-icon">✉</div><h3>No email threats detected</h3><p>Analyze an email above to generate alerts.</p></div>';
+    return;
+  }
+  const SCOL = {high:'var(--risk-hi)',medium:'var(--risk-me)',low:'var(--risk-lo)',critical:'var(--risk-hi)'};
+  document.getElementById('emailTableWrap').innerHTML=`
+    <table role="grid" aria-label="Email threat alerts">
+      <thead><tr><th>Employee</th><th>Event Type</th><th>Severity</th><th>Risk</th><th>Status</th><th>Time</th></tr></thead>
+      <tbody>${alerts.map(a=>`
+        <tr tabindex="0" onclick="showEmailDetail(${JSON.stringify(a).replace(/"/g,'&quot;')})">
+          <td class="mono" style="font-size:.78rem">${a.employee_id||'—'}</td>
+          <td style="color:var(--text-2,#475569)">${(a.event_type||'').replace(/_/g,' ')}</td>
+          <td><span class="badge ${a.severity||'low'}">${a.severity||'—'}</span></td>
+          <td style="font-variant-numeric:tabular-nums;font-weight:600;color:${SCOL[a.severity]||'inherit'}">${a.risk_score||0}</td>
+          <td><span class="status-pill ${a.status||'open'}">${a.status||'open'}</span></td>
+          <td style="font-size:.72rem;color:var(--text-3,#94a3b8);font-family:var(--mono)">${relTime(a.timestamp)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+function showEmailDetail(alert) {
+  const d = alert.details||{};
+  const reasons = (d.reasons||[]).map(r=>`<li style="margin-bottom:.25rem">${r}</li>`).join('');
+  toast(`${alert.event_type?.replace(/_/g,' ')||'Alert'} — ${d.sender||''} · ${d.verdict||''} (risk: ${alert.risk_score})`, alert.severity==='high'?'er':'wa', 7000);
+}
+
+const EMAIL_PRESETS = {
+  phishing: {
+    sender: 'PayPal Security <alert@paypal-secure.xyz>',
+    subject: 'Action required: account suspended',
+    body: 'Your PayPal account will be suspended immediately. Click here to verify your credentials now. http://paypal-secure.xyz/login/verify',
+    empid: 'EMP104',
+  },
+  suspicious: {
+    sender: 'Offers <deals@bigsavings.info>',
+    subject: 'You won! Claim your free prize',
+    body: 'Congratulations! You are a winner of our free prize draw. Click here to claim your bonus now! https://bit.ly/3xYz42',
+    empid: 'EMP103',
+  },
+  legit: {
+    sender: 'John Smith <john@contoso.com>',
+    subject: 'Meeting notes from Q3 sync',
+    body: 'Hi team, attaching the minutes from today\'s project sync. Please review the action items before Friday. Thanks.',
+    empid: 'EMP101',
+  },
+};
+
+function emailPreset(type) {
+  const p = EMAIL_PRESETS[type];
+  if (!p) return;
+  document.getElementById('em-sender').value  = p.sender;
+  document.getElementById('em-subject').value = p.subject;
+  document.getElementById('em-body').value    = p.body;
+  document.getElementById('em-empid').value   = p.empid;
+}
+
+async function emailAnalyze() {
+  const btn = document.getElementById('emailAnalyzeBtn');
+  const res = document.getElementById('emailResult');
+  btn.disabled=true; btn.textContent='Analyzing…'; res.style.display='none';
+
+  const payload = {
+    sender:      document.getElementById('em-sender').value.trim(),
+    subject:     document.getElementById('em-subject').value.trim(),
+    body:        document.getElementById('em-body').value.trim(),
+    employee_id: document.getElementById('em-empid').value.trim() || 'EMP000',
+  };
+  if (!payload.subject && !payload.body) { toast('Enter a subject or body to analyze','wa'); btn.disabled=false; btn.textContent='🔍 Analyze Email'; return; }
+
+  try {
+    const d = await fetch(EMAIL_API+'/analyze', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+    }).then(r=>{ if(!r.ok) throw new Error(r.statusText); return r.json(); });
+
+    const vcolor = d.verdict==='phishing'?'var(--risk-hi)':d.verdict==='suspicious'?'var(--risk-me)':'var(--risk-lo)';
+    const vicon  = d.verdict==='phishing'?'🎣':d.verdict==='suspicious'?'⚠':'✓';
+    res.style.display='block';
+    res.innerHTML=`
+      <div style="border:1.5px solid ${vcolor};border-radius:var(--rl,12px);padding:1rem 1.25rem;background:${d.verdict==='phishing'?'var(--risk-hi-bg)':d.verdict==='suspicious'?'var(--risk-me-bg)':'var(--risk-lo-bg)'}">
+        <div style="display:flex;align-items:center;gap:.7rem;margin-bottom:.7rem">
+          <span style="font-size:1.6rem">${vicon}</span>
+          <div>
+            <div style="font-size:1rem;font-weight:700;color:${vcolor}">${d.verdict.toUpperCase()}</div>
+            <div style="font-size:.8rem;color:var(--text-2,#475569)">Risk Score: <strong style="color:${vcolor}">${d.risk_score}/100</strong> · Confidence: ${d.confidence}%</div>
+          </div>
+          <div style="margin-left:auto;font-size:.8rem;color:var(--text-2,#475569)">
+            <div>Threat: <strong>${d.threat||'—'}</strong></div>
+            <div>Recommendation: <em>${d.recommendation||'—'}</em></div>
+          </div>
+        </div>
+        ${d.explanation?.length?`<div style="font-size:.8rem;font-weight:600;margin-bottom:.35rem;color:var(--text-2,#475569)">Why flagged:</div>
+        <ul style="margin-left:1.1rem;font-size:.78rem;color:var(--text-2,#475569);line-height:1.6">${d.explanation.slice(0,6).map(r=>`<li>${r}</li>`).join('')}</ul>`:''}
+        ${d.verdict!=='legitimate'?`<div style="margin-top:.7rem;padding:.5rem .75rem;background:rgba(0,0,0,.06);border-radius:var(--r,8px);font-size:.75rem;color:var(--text-3,#94a3b8)">✅ Alert saved to database · visible in Alerts table and SENTRA</div>`:''}
+      </div>`;
+
+    if (d.verdict !== 'legitimate') {
+      toast(`${d.verdict.toUpperCase()} detected — risk ${d.risk_score}/100`, d.verdict==='phishing'?'er':'wa', 6000);
+      await loadEmailSummary();
+      await loadEmailAlerts();
+    } else {
+      toast('Email appears legitimate — no threat detected', 'ok');
+    }
+  } catch(e) {
+    res.style.display='block';
+    res.innerHTML=`<div class="error-box">Analysis error: ${e.message}</div>`;
+    toast('Analysis failed: '+e.message, 'er');
+  } finally { btn.disabled=false; btn.textContent='🔍 Analyze Email'; }
+}
 
 
 /* ═══════════════════════════════════════════════════════════
