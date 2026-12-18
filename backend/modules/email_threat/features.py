@@ -135,21 +135,192 @@ def _trusted_identity_emails() -> dict:
     return identities
 
 
+def _employee_directory() -> dict:
+    """Load an optional authorized sender directory from CSV or XLSX."""
+    path = os.getenv("SENTINELX_EMPLOYEE_DIRECTORY", "").strip()
+    if not path:
+        return {}
+    identities = {}
+    try:
+        for row in _directory_rows(path):
+            canonical_address = parseaddr((row.get("email") or "").strip())[1]
+            address = canonical_address.lower()
+            employee_id = (row.get("employee_id") or "").strip()
+            if address and "@" in address and employee_id:
+                identities[address] = {"employee_id": employee_id,
+                                       "name": (row.get("name") or "").strip(),
+                                       "canonical_email": canonical_address}
+    except (OSError, UnicodeError, ValueError, ImportError):
+        return {}
+    return identities
+
+
+def _directory_rows(path: str) -> list:
+    """Read and normalize authorized CSV/XLSX employee-directory records."""
+    import csv
+
+    file_path = os.path.expanduser(path)
+    if file_path.lower().endswith((".xlsx", ".xlsm")):
+        import openpyxl
+        workbook = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
+        try:
+            iterator = workbook.active.iter_rows(values_only=True)
+            headers = next(iterator, None)
+            if not headers:
+                return []
+            return [_normalize_employee_row(dict(zip(headers, values))) for values in iterator]
+        finally:
+            workbook.close()
+    with open(file_path, newline="", encoding="utf-8-sig") as handle:
+        return [_normalize_employee_row(row) for row in csv.DictReader(handle)]
+
+
+def _normalize_employee_row(row: dict) -> dict:
+    columns = {re.sub(r"[^a-z0-9]", "", str(key or "").lower()): value
+               for key, value in row.items()}
+
+    def value(*keys):
+        for key in keys:
+            candidate = columns.get(key)
+            if candidate is not None and str(candidate).strip():
+                return str(candidate).strip()
+        return ""
+
+    name = value("name", "fullname") or " ".join(
+        part for part in (value("firstname", "givenname"),
+                          value("lastname", "surname", "familyname")) if part)
+    return {"employee_id": value("employeeid", "empid", "id"), "name": name,
+            "email": value("email", "emailgmail", "gmail", "emailaddress"),
+            "department": value("department", "dept"),
+            "role": value("role", "designation", "title", "jobtitle"),
+            "location": value("location", "officelocation", "worklocation"),
+            "status": value("status", "employeestatus", "employmentstatus")}
+
+
+def lookup_employee(employee_id: str) -> Optional[dict]:
+    """Return a record only for an exact, unique employee ID."""
+    path = os.getenv("SENTINELX_EMPLOYEE_DIRECTORY", "").strip()
+    if not path or not employee_id:
+        return None
+    try:
+        matches = [row for row in _directory_rows(path) if row["employee_id"] == employee_id]
+        return matches[0] if len(matches) == 1 else None
+    except (OSError, UnicodeError, ValueError, ImportError):
+        return None
+
+
+def employee_id_issue(employee_id: str) -> Optional[str]:
+    """Report likely ID spelling mistakes without selecting or revealing a record."""
+    path = os.getenv("SENTINELX_EMPLOYEE_DIRECTORY", "").strip()
+    if not path or not employee_id:
+        return None
+    try:
+        ids = [row["employee_id"] for row in _directory_rows(path) if row["employee_id"]]
+    except (OSError, UnicodeError, ValueError, ImportError):
+        return None
+    if employee_id in ids:
+        return None
+    if any(known.casefold() == employee_id.casefold() for known in ids):
+        return "Employee ID capitalization does not match the directory; use the exact spelling."
+    near = [known for known in ids if _typo_distance(known, employee_id) <=
+            (2 if max(len(known), len(employee_id)) >= 7 else 1)]
+    if len(near) == 1:
+        return "Employee ID appears to have a small spelling error; verify its exact spelling."
+    if len(near) > 1:
+        return "Employee ID is ambiguous due to a possible spelling error; verify the exact ID."
+    return None
+
+
+def _directory_match(sender: str, employee_id: str = "") -> dict:
+    directory = _employee_directory()
+    if not directory:
+        return {"configured": False, "matched": None, "similarity": None,
+                "employee_id_match": None, "notes": []}
+    name, address = parseaddr(sender or "")
+    original_address = address.strip()
+    address = original_address.lower()
+    record = directory.get(address)
+    if record:
+        notes = []
+        canonical = record.get("canonical_email", address)
+        local_original = original_address.rpartition("@")[0]
+        local_canonical = canonical.rpartition("@")[0]
+        if local_original != local_canonical:
+            notes.append("Sender mailbox capitalization differs from the directory; confirm exact spelling")
+        id_match = not employee_id or employee_id == record["employee_id"]
+        if not id_match:
+            notes.append("Employee ID does not match the registered sender")
+        return {"configured": True, "matched": id_match and local_original == local_canonical,
+                "similarity": 1.0, "employee_id_match": id_match, "notes": notes}
+    local, _, domain = address.partition("@")
+    nearest_distance = None
+    near_matches = []
+    for known_address in directory:
+        known_local, _, known_domain = known_address.partition("@")
+        distance = _typo_distance(local, known_local) + _typo_distance(domain, known_domain)
+        limit = 2 if max(len(address), len(known_address)) >= 18 else 1
+        if distance <= limit and distance / max(len(address), len(known_address), 1) <= 0.08:
+            near_matches.append((distance, known_address))
+        nearest_distance = distance if nearest_distance is None else min(nearest_distance, distance)
+    closest = [item for item in near_matches if item[0] == min(
+        (match[0] for match in near_matches), default=-1)]
+    notes = ["Sender address is not in the approved employee directory"]
+    if len(closest) == 1:
+        notes.append("Sender mailbox has a likely one- or two-character spelling/transposition difference; verify exact spelling")
+    elif len(closest) > 1:
+        notes.append("Sender mailbox is close to multiple directory entries; verify exact spelling")
+    elif name and any(_identity_key(name) == _identity_key(row["name"])
+                      for row in directory.values()):
+        notes.append("Display name matches a registered employee, but the sender mailbox does not")
+    similarity = round(1 - nearest_distance / max(len(address), 1), 3) \
+        if nearest_distance is not None else 0.0
+    return {"configured": True, "matched": False, "similarity": similarity,
+            "employee_id_match": None, "notes": notes}
+
+
 def parse_raw_email(raw: str) -> dict:
     """Parse a raw .eml string into sender/subject/body/attachments/reply_to."""
+    if len(raw.encode("utf-8", errors="replace")) > 2 * 1024 * 1024:
+        raise ValueError("Raw email exceeds the 2 MB limit.")
     msg = message_from_string(raw, policy=policy.default)
     body, atts = "", []
-    for part in msg.walk():
+    parts = list(msg.walk())
+    if len(parts) > 100:
+        raise ValueError("Raw email contains too many MIME parts (maximum 100).")
+    for part in parts:
         fn = part.get_filename()
         if fn:
-            atts.append(fn)
+            if len(atts) < 50:
+                atts.append(fn[:255])
         elif part.get_content_type() in ("text/plain", "text/html") and not body:
             try:
                 body = part.get_content()
             except Exception:
                 body = str(part.get_payload())
+            if not isinstance(body, str):
+                body = str(body)
+            body = body[:250_000]
     return {"sender": msg.get("From", ""), "reply_to": msg.get("Reply-To", ""),
-            "subject": msg.get("Subject", ""), "body": body, "attachments": atts}
+            "subject": msg.get("Subject", ""), "body": body, "attachments": atts,
+            "authentication": summarize_authentication_headers(msg)}
+
+
+def summarize_authentication_headers(message) -> dict:
+    """Summarize claimed SPF/DKIM/DMARC headers without asserting verification."""
+    results = []
+    for raw_value in message.get_all("Authentication-Results", []):
+        value = str(raw_value).replace("\r", " ").replace("\n", " ")[:2000]
+        methods = {}
+        for method in ("spf", "dkim", "dmarc"):
+            match = re.search(r"(?:^|[;\s])" + method +
+                              r"\s*=\s*(pass|fail|softfail|neutral|none|temperror|permerror|policy|unknown)",
+                              value, re.I)
+            methods[method] = match.group(1).lower() if match else "not_reported"
+        results.append({"methods": methods})
+        if len(results) >= 10:
+            break
+    return {"header_present": bool(results), "claims": results, "verified": False,
+            "note": "These are supplied header claims, not independently verified. Trust only authenticated mail-gateway results."}
 
 
 def analyze_urls(text: str) -> list:
@@ -184,7 +355,8 @@ def analyze_urls(text: str) -> list:
     return out
 
 
-def analyze_sender(sender: str, reply_to: str = "") -> dict:
+def analyze_sender(sender: str, reply_to: str = "", employee_id: str = "",
+                   check_directory: bool = True) -> dict:
     name, addr = parseaddr(sender or "")
     addr = addr.strip().lower()
     domain = addr.split("@")[-1].lower() if "@" in addr else ""
@@ -194,6 +366,9 @@ def analyze_sender(sender: str, reply_to: str = "") -> dict:
                "trusted_identity_impersonation": 0}
     notes = []
     trusted_emails = _trusted_identity_emails().get(_identity_key(name))
+    directory = _directory_match(sender, employee_id) if check_directory else {
+        "configured": False, "matched": None, "similarity": None,
+        "employee_id_match": None, "notes": []}
     if trusted_emails and addr not in trusted_emails:
         reasons["trusted_identity_impersonation"] = 1
         allowed = ", ".join(sorted(trusted_emails))
@@ -219,10 +394,13 @@ def analyze_sender(sender: str, reply_to: str = "") -> dict:
         if rd and domain and _root(rd) != root:
             reasons["reply_to_mismatch"] = 1
             notes.append("Reply-To domain differs from sender domain")
+    if directory["configured"] and not directory["matched"]:
+        reasons["unregistered_employee_sender"] = 1
+        notes.extend(directory["notes"])
     return {"address": addr, "domain": domain, "display_name": name,
             "trusted_identity_match": bool(trusted_emails),
             "authorized_for_identity": addr in trusted_emails if trusted_emails else None,
-            "flags": reasons, "notes": notes}
+            "employee_directory": directory, "flags": reasons, "notes": notes}
 
 
 def analyze_attachments(names: list) -> dict:
@@ -243,11 +421,12 @@ def analyze_attachments(names: list) -> dict:
             "archive_attachment": archive, "double_extension": dbl, "notes": notes}
 
 
-def extract_features(sender="", subject="", body="", attachments=None, reply_to="") -> dict:
+def extract_features(sender="", subject="", body="", attachments=None, reply_to="",
+                     employee_id="", check_directory=True) -> dict:
     text = f"{subject}\n{body}"
     low = text.lower()
     urls = analyze_urls(text)
-    snd = analyze_sender(sender, reply_to)
+    snd = analyze_sender(sender, reply_to, employee_id, check_directory)
     att = analyze_attachments(attachments or [])
     all_r = [r for u in urls for r in u["reasons"]]
     has = lambda s: int(any(s in r for r in all_r))

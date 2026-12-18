@@ -6,3 +6,5 @@ __pycache__/
 venv/
 node_modules/
 backend/modules/email_threat/artifacts/
+employee_records*.xlsx
+sentinelx_email_alerts.db

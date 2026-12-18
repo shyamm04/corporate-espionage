@@ -29,6 +29,8 @@ def _threat_type(label, f, urls_bad):
         categories.append("Social engineering / urgency")
     if f["spam_hits"]:
         categories.append("Spam / unsolicited promotion")
+    if f.get("unregistered_employee_sender", 0):
+        categories.append("Unverified employee sender")
     if not categories and label == "phishing":
         categories.append("Phishing (model classification)")
     if not categories and label == "suspicious":
@@ -42,7 +44,7 @@ def analyze_email(sender="", subject="", body="", attachments=None, reply_to="",
         p = parse_raw_email(raw_email)
         sender, subject, body = p["sender"], p["subject"], p["body"]
         attachments, reply_to = p["attachments"], p["reply_to"]
-    ex = extract_features(sender, subject, body, attachments, reply_to)
+    ex = extract_features(sender, subject, body, attachments, reply_to, employee_id)
     f = ex["features"]
     probs = predict_proba(dict(sender=sender, subject=subject, body=body, attachments=attachments or []))
     idx = max(range(3), key=lambda i: probs[i])
@@ -52,8 +54,9 @@ def analyze_email(sender="", subject="", body="", attachments=None, reply_to="",
                    f.get("trusted_identity_impersonation", 0))
     strong_phishing_signal = bool(f["credential_hits"] and (bad_urls or spoofed))
     spam_signal = f["spam_hits"] >= 2 or (f.get("spam_typo_hits", 0) >= 1 and f["spam_hits"] >= 1)
+    unverified_employee = bool(f.get("unregistered_employee_sender", 0))
     other_threat_signal = bool(bad_urls or ex["attachments"]["notes"] or spoofed or
-                               f["reply_to_mismatch"] or spam_signal)
+                               f["reply_to_mismatch"] or spam_signal or unverified_employee)
     label = ("phishing" if strong_phishing_signal or model_label == "phishing" else
              "suspicious" if other_threat_signal or model_label == "suspicious" else "legitimate")
     risk = round(min(100.0, (probs[1] * 0.5 + probs[2]) * 100))
@@ -75,6 +78,8 @@ def analyze_email(sender="", subject="", body="", attachments=None, reply_to="",
         reasons.append("Possible misspelled urgency keyword detected")
     if f.get("credential_typo_hits", 0):
         reasons.append("Possible misspelled credential/account keyword detected")
+    if f.get("urgency_typo_hits", 0):
+        reasons.append("Possible misspelled urgency keyword detected")
     for u in bad_urls:
         reasons.append(f"Suspicious URL {u['url']}: " + "; ".join(u["reasons"]))
     reasons += ex["sender"]["notes"] + ex["attachments"]["notes"]
@@ -88,11 +93,20 @@ def analyze_email(sender="", subject="", body="", attachments=None, reply_to="",
     recommendation = ("Quarantine for review" if label == "phishing" else
                       "Flag and warn the recipient" if label == "suspicious" else "Deliver normally")
     severity = "high" if risk >= 70 else "medium" if risk >= 40 else "low"
+    directory_check = ex["sender"]["employee_directory"]
+    likely_directory_typo = any("likely one- or two-character" in note
+                                for note in directory_check["notes"])
+    sender_typo_error_percent = (
+        round((1 - directory_check["similarity"]) * 100, 1)
+        if directory_check["configured"] and
+        (directory_check["matched"] is True or likely_directory_typo) else None
+    )
     result = {
         "verdict": label, "model_verdict": model_label,
         "rule_override": label != model_label,
         "confidence": round(probs[idx] * 100, 1), "risk_score": risk,
         "threat_risk_percent": risk,
+        "sender_typo_error_percent": sender_typo_error_percent,
         "probabilities": {LABELS[i]: round(probs[i] * 100, 1) for i in range(3)},
         "threat": threat, "threat_types": threat_types,
         "suspicious_url": "Detected" if bad_urls else "Not detected",
@@ -100,6 +114,11 @@ def analyze_email(sender="", subject="", body="", attachments=None, reply_to="",
         "suspicious_attachment": "Detected" if ex["attachments"]["notes"] else "Not detected",
         "recommendation": recommendation, "explanation": reasons or ["No suspicious indicators found"],
         "urls": ex["urls"], "sender_info": ex["sender"],
+        "employee_directory_check": {
+            "configured": directory_check["configured"],
+            "matched": directory_check["matched"],
+            "employee_id_match": directory_check["employee_id_match"],
+        },
     }
     result["alert"] = {
         "employee_id": employee_id, "module": MODULE_NAME,
@@ -107,7 +126,8 @@ def analyze_email(sender="", subject="", body="", attachments=None, reply_to="",
         "severity": severity, "risk_score": risk,
         "timestamp": datetime.now().isoformat(timespec="seconds"), "status": "open",
         "details": {"sender": sender, "subject": subject, "threat": threat,
-                    "verdict": label, "confidence": result["confidence"], "reasons": reasons[:8]},
+                    "verdict": label, "confidence": result["confidence"],
+                    "threat_risk_percent": risk, "reasons": reasons[:8]},
     }
     return result
 
