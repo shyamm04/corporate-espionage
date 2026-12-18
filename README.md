@@ -56,12 +56,9 @@ python -m uvicorn main:app --reload
 
 ### Member 2 (Email Threat)
 - Work inside `backend/modules/email_threat/`
-- Implemented in `__init__.py`, `features.py`, `image_scan.py`, `model.py`, `service.py`, and `api.py`
-- Integrated router endpoints: `GET /email_threat/health`, `GET /email_threat/ui`, `POST /email_threat/analyze`, `POST /email_threat/inspect-urls`, and `GET /email_threat/alerts`
-- Suspicious and phishing results are saved to the shared `security_alerts` table (`module=email_threat`); clean results are returned without creating an alert row
-- The UI is served from `/email_threat/ui`; uploads accept at most 3 PNG/JPEG/WEBP images, up to 4 MB each
-- OCR requires the Tesseract executable in addition to the Python dependencies (macOS/Homebrew: `brew install tesseract`); without it, images are validated but image text is not extracted
-- The `email_threat` router is registered in `backend/main.py`
+- Create: `__init__.py`, `detector.py`, `router.py`
+- Register router in `main.py` by uncommenting the email_router line
+- All alerts must use the `AlertOut` schema from `schemas.py`
 
 ### Member 3 (Network IDS)
 - Work inside `backend/modules/network_ids/`
@@ -95,6 +92,3 @@ python -m uvicorn main:app --reload
 - Never modify `main.py`, `database.py`, `models.py`, `schemas.py` without telling the team
 - Branch naming: `member-1-dlp`, `member-2-email`, `member-3-network`, `member-4-ueba`
 - Merge into `master` only after testing
-
-## Member 2 module usage
-Start the backend from `backend/` with `python -m uvicorn main:app --reload`, then open `http://localhost:8000/email_threat/ui`. API docs are available at `http://localhost:8000/docs`.
