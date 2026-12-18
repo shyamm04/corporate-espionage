@@ -410,6 +410,31 @@ class EmployeeDirectoryTests(unittest.TestCase):
         self.assertEqual(manager_details.json()["employee"]["name"], "Test Person One")
         self.assertEqual(manager_details.json()["employee"]["email"], "person.one@example.test")
 
+    def test_manager_configuration_keeps_exactly_one_manager(self):
+        access_db = Path(self.temp_dir.name) / "access.db"
+        app = FastAPI()
+        app.include_router(email_api_router)
+        client = TestClient(app)
+        first_manager = {"SENTINELX_EMPLOYEE_LOOKUP_USERNAME": "first-manager",
+                         "SENTINELX_EMPLOYEE_LOOKUP_PASSWORD": "first-manager-password-123"}
+        second_manager = {"SENTINELX_EMPLOYEE_LOOKUP_USERNAME": "second-manager",
+                          "SENTINELX_EMPLOYEE_LOOKUP_PASSWORD": "second-manager-password-456"}
+        with patch.object(access_control, "ACCESS_DB", access_db), patch.dict("os.environ", first_manager):
+            first_login = client.post("/api/email_threat/auth/login",
+                                      json={"username": "first-manager",
+                                            "password": "first-manager-password-123"})
+            self.assertEqual(first_login.status_code, 200)
+            with patch.dict("os.environ", second_manager):
+                second_login = client.post("/api/email_threat/auth/login",
+                                           json={"username": "second-manager",
+                                                 "password": "second-manager-password-456"})
+                self.assertEqual(second_login.status_code, 200)
+                old_manager_login = client.post("/api/email_threat/auth/login",
+                                                json={"username": "first-manager",
+                                                      "password": "first-manager-password-123"})
+        client.close()
+        self.assertEqual(old_manager_login.status_code, 403)
+
     def test_employee_lookup_does_not_guess_duplicate_ids(self):
         with self.directory.open("a", encoding="utf-8") as handle:
             handle.write("EMP001,Duplicate,other@example.test,QA,Tester,Test Office,active\n")

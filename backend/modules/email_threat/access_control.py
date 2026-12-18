@@ -77,6 +77,15 @@ def _ensure_manager(connection: sqlite3.Connection) -> None:
     password = os.getenv("SENTINELX_EMPLOYEE_LOOKUP_PASSWORD", "")
     if not username or len(password) < 16:
         raise HTTPException(status_code=503, detail="Manager account is not configured.")
+    # Enforce one manager even when the configured manager username changes.
+    connection.execute(
+        "UPDATE access_users SET role = 'pending' WHERE role = 'manager' AND username <> ?",
+        (username,),
+    )
+    connection.execute(
+        "DELETE FROM access_sessions WHERE username IN "
+        "(SELECT username FROM access_users WHERE role = 'pending')"
+    )
     existing = connection.execute(
         "SELECT password_salt, password_hash, role FROM access_users WHERE username = ?",
         (username,),
